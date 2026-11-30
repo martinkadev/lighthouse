@@ -2,6 +2,12 @@
 
 An open-source Ethereum consensus client, written in Rust and maintained by Sigma Prime.
 
+> **This fork implements [EIP-8321](https://eips.ethereum.org/EIPS/eip-8321) (hash-chain RANDAO)**
+> on the `eip8321` branch, as a feature fork after Heze. Docker images:
+> `ghcr.io/cactusdd/lighthouse:eip8321-amd64` and `ghcr.io/cactusdd/lighthouse:eip8321-arm64`
+> (or `:eip8321` for either). To run an interop devnet with your own client, see
+> [`scripts/local_testnet/eip8321`](scripts/local_testnet/eip8321/README.md#interop-with-your-client).
+
 [![Book Status]][Book Link] [![Chat Badge]][Chat Link]
 
 [Chat Badge]: https://img.shields.io/badge/chat-discord-%237289da
