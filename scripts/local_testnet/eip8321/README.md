@@ -9,6 +9,27 @@ upgrade to EIP-8321 at epoch 4 (slot 32) with fork version `0xe8321101`. Registr
 included from the fork on and activate `COMMITMENT_REGISTRATION_DELAY = 3` epochs later, so
 hash-chain reveals appear from epoch 7 (slot 56).
 
+## Docker images
+
+| Image | Use it for |
+| --- | --- |
+| `ghcr.io/cactusdd/lighthouse:eip8321-amd64` | Intel/AMD machines (most PCs and servers) |
+| `ghcr.io/cactusdd/lighthouse:eip8321-arm64` | ARM machines (Apple Silicon Macs, ARM servers) |
+| `ghcr.io/cactusdd/lighthouse:eip8321` | either: Docker picks amd64 or arm64 automatically |
+
+```sh
+docker pull ghcr.io/cactusdd/lighthouse:eip8321
+```
+
+All three are the same Lighthouse commit (`f6aa8f1`, shown by `lighthouse --version`) and
+support the minimal preset used by these devnets. `eip8321` and the per-architecture tags always
+point to the latest build of the `eip8321` branch; `eip8321-<commit>` (currently
+`eip8321-f6aa8f1`) is a pinned build that never changes. Use the pinned tag when two teams
+need to test exactly the same Lighthouse. Package page:
+<https://github.com/users/cactusdd/packages/container/package/lighthouse>.
+
+## Network configurations
+
 | File | Network |
 | --- | --- |
 | `network_params_lighthouse.yaml` | 3 × Lighthouse + Geth, 192 validators. Baseline: run this first. |
@@ -41,7 +62,7 @@ the devnet run is the real test.
 
 | Component | Version |
 | --- | --- |
-| Lighthouse image | `ghcr.io/cactusdd/lighthouse:eip8321` (latest `eip8321` branch) or `ghcr.io/cactusdd/lighthouse:eip8321-<commit>` (pinned); supports the minimal preset |
+| Lighthouse image | `ghcr.io/cactusdd/lighthouse:eip8321` (or `-amd64` / `-arm64`, see [Docker images](#docker-images)); pinned: `eip8321-f6aa8f1` |
 | Execution client | `ethpandaops/geth:heze-devnet-2-66af2fe` |
 | ethereum-package | `5795b77e65235ad223d4d3b413b2739190bf60cc` + `ethereum-package.patch` (applied by `start_interop.sh`) |
 | Kurtosis CLI | 1.22.2 |
@@ -114,15 +135,30 @@ Docker, [Kurtosis CLI](https://docs.kurtosis.com/install/), `git`, `yq`, Python 
 
 ## Images
 
-The published Lighthouse image is `ghcr.io/cactusdd/lighthouse:eip8321` (latest `eip8321`)
-and `ghcr.io/cactusdd/lighthouse:eip8321-<commit>` (pinned). `start_interop.sh` pulls it when a
-YAML file uses that name. Maintainers publish it after a change to `eip8321`:
+The published images are listed under [Docker images](#docker-images). `start_interop.sh`
+pulls them when a YAML file uses one of those names.
+
+Maintainers publish a new build after a change to `eip8321`, from an amd64 Linux machine with
+Docker, [`cross`](https://github.com/cross-rs/cross) (`cargo install cross --locked`) and QEMU
+user emulation (`qemu-user-static`):
 
 ```sh
-docker build --build-arg FEATURES=portable,spec-minimal -t ghcr.io/cactusdd/lighthouse:eip8321 .
-docker tag ghcr.io/cactusdd/lighthouse:eip8321 ghcr.io/cactusdd/lighthouse:eip8321-$(git rev-parse --short HEAD)
-docker push ghcr.io/cactusdd/lighthouse:eip8321
-docker push ghcr.io/cactusdd/lighthouse:eip8321-$(git rev-parse --short HEAD)
+COMMIT=$(git rev-parse --short HEAD)
+IMG=ghcr.io/cactusdd/lighthouse
+
+# amd64: built natively, then tested on a devnet (see Run) before publishing
+docker build --build-arg FEATURES=portable,spec-minimal -t $IMG:eip8321-amd64 .
+
+# arm64: cross-compiled, packed with Dockerfile.cross, smoke-tested under emulation
+make build-aarch64 CROSS_FEATURES="gnosis,spec-minimal,slasher-lmdb,slasher-mdbx,slasher-redb,beacon-node-leveldb,beacon-node-redb"
+mkdir -p /tmp/lh-arm64/bin && cp target/aarch64-unknown-linux-gnu/release/lighthouse /tmp/lh-arm64/bin/
+docker build --platform linux/arm64 -f Dockerfile.cross -t $IMG:eip8321-arm64 /tmp/lh-arm64
+docker run --rm --platform linux/arm64 $IMG:eip8321-arm64 lighthouse --version
+
+# publish both, then the combined and pinned tags
+docker push $IMG:eip8321-amd64
+docker push $IMG:eip8321-arm64
+docker buildx imagetools create -t $IMG:eip8321 -t $IMG:eip8321-$COMMIT $IMG:eip8321-amd64 $IMG:eip8321-arm64
 ```
 
 With a plain local tag such as `lighthouse:eip8321-minimal` (the default in the repository's own
@@ -190,6 +226,11 @@ Dora is not used: the upstream explorer cannot decode the EIP-8321 block body.
 kurtosis service logs -f eip8321-interop cl-1-lighthouse-geth | grep -iE "randao|eip8321|reject|penal"
 kurtosis service logs -f eip8321-interop cl-3-prysm-geth     | grep -iE "randao|eip8321|reject|invalid"
 ```
+
+If the Kurtosis engine never starts (`the engine server's grpc port … didn't become available`)
+and `docker logs` of the `kurtosis-engine` container shows `permission denied` on
+`/var/run/docker.sock`, SELinux is blocking it (seen on Fedora). Run `sudo setenforce 0` while
+testing and `sudo setenforce 1` afterwards (it also resets on reboot).
 
 Typical symptoms:
 

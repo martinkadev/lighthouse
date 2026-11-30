@@ -97,3 +97,4 @@ kurtosis run --enclave "$ENCLAVE_NAME" "$ETHEREUM_PKG_DIR" --args-file "$NETWORK
 echo
 echo "Started enclave $ENCLAVE_NAME. After epoch ~10 run:"
 echo "  python3 $SCRIPT_DIR/check_interop.py --enclave $ENCLAVE_NAME --params $NETWORK_PARAMS_FILE"
+echo "(add --require-clients 1 if only one client produces blocks, e.g. a Lighthouse-only network)"
