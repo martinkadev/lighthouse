@@ -35,7 +35,6 @@ const DENEB_FORK_EPOCH: u64 = 0;
 const ELECTRA_FORK_EPOCH: u64 = 0;
 const FULU_FORK_EPOCH: u64 = 0;
 const GLOAS_FORK_EPOCH: u64 = 1;
-const HEZE_FORK_EPOCH: u64 = 2;
 const EIP8321_FORK_EPOCH: u64 = 4;
 
 const SUGGESTED_FEE_RECIPIENT: [u8; 20] =
@@ -181,9 +180,6 @@ pub fn run_eip8321_sim(matches: &ArgMatches) -> Result<(), String> {
     let mut slot_duration_ms = spec.genesis_slot_duration().as_millis() as u64;
     slot_duration_ms /= speed_up_factor;
     slot_duration_ms = max(1_000, slot_duration_ms);
-    // Keep the slot duration constant across Heze (EIP-8198 can change it there): the checks
-    // convert epochs to wall-clock delays with a single slot duration.
-    spec.slot_duration_ms_heze = slot_duration_ms;
     spec = spec.set_slot_duration_ms::<MinimalEthSpec>(slot_duration_ms);
 
     spec.genesis_delay = genesis_delay;
@@ -196,7 +192,8 @@ pub fn run_eip8321_sim(matches: &ArgMatches) -> Result<(), String> {
     spec.electra_fork_epoch = Some(Epoch::new(ELECTRA_FORK_EPOCH));
     spec.fulu_fork_epoch = Some(Epoch::new(FULU_FORK_EPOCH));
     spec.gloas_fork_epoch = Some(Epoch::new(GLOAS_FORK_EPOCH));
-    spec.heze_fork_epoch = Some(Epoch::new(HEZE_FORK_EPOCH));
+    // EIP-8321 upgrades directly from Gloas, independently of Heze.
+    spec.heze_fork_epoch = None;
     spec.eip8321_fork_epoch = Some(Epoch::new(EIP8321_FORK_EPOCH));
     let spec = Arc::new(spec);
     env.eth2_config.spec = spec.clone();
@@ -321,7 +318,7 @@ pub fn run_eip8321_sim(matches: &ArgMatches) -> Result<(), String> {
                 initial_validator_count,
             ),
             // Check that all nodes have transitioned to the EIP-8321 fork. Check one epoch after
-            // the fork so a late or missed fork-slot block does not leave a Heze head state.
+            // the fork so a late or missed fork-slot block does not leave a Gloas head state.
             checks::verify_fork_version(
                 network.clone(),
                 Epoch::new(latest_fork_start_epoch + 1),
