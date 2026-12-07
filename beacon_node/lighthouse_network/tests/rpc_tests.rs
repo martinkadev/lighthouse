@@ -1197,6 +1197,9 @@ fn test_tcp_columns_by_root_chunked_rpc_for_fork(fork_name: ForkName) {
                         }
                         _ => {} // Ignore other RPC messages
                     },
+                    NetworkEvent::RPCFailed { error, .. } => {
+                        panic!("data columns RPC failed: {error:?}");
+                    }
                     _ => {} // Ignore other behaviour events
                 }
             }
