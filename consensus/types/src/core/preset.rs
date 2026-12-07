@@ -377,10 +377,6 @@ pub struct HezePreset {
     pub max_signed_execution_payload_bid_size_heze: u64,
     #[serde(with = "serde_utils::quoted_u64")]
     pub max_signed_inclusion_list_size: u64,
-    #[serde(with = "serde_utils::quoted_u64")]
-    pub max_randao_commitment_registrations: u64,
-    #[serde(with = "serde_utils::quoted_u64")]
-    pub commitment_registration_delay: u64,
 }
 
 impl HezePreset {
@@ -390,6 +386,23 @@ impl HezePreset {
             max_signed_execution_payload_bid_size_heze:
                 E::max_signed_execution_payload_bid_size_heze() as u64,
             max_signed_inclusion_list_size: E::max_signed_inclusion_list_size() as u64,
+        }
+    }
+}
+
+/// Parameters of the independent Gloas-based EIP-8321 feature fork.
+#[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub struct Eip8321Preset {
+    #[serde(with = "serde_utils::quoted_u64")]
+    pub max_randao_commitment_registrations: u64,
+    #[serde(with = "serde_utils::quoted_u64")]
+    pub commitment_registration_delay: u64,
+}
+
+impl Eip8321Preset {
+    pub fn from_chain_spec<E: EthSpec>(_spec: &ChainSpec) -> Self {
+        Self {
             max_randao_commitment_registrations: E::max_randao_commitment_registrations() as u64,
             commitment_registration_delay: E::commitment_registration_delay(),
         }
@@ -449,6 +462,8 @@ mod test {
 
         let heze: HezePreset = preset_from_file(&preset_name, "heze.yaml");
         assert_eq!(heze, HezePreset::from_chain_spec::<E>(&spec));
+        let eip8321: Eip8321Preset = preset_from_file(&preset_name, "eip8321.yaml");
+        assert_eq!(eip8321, Eip8321Preset::from_chain_spec::<E>(&spec));
     }
 
     #[test]

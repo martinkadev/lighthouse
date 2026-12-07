@@ -20,9 +20,7 @@ pub trait Handler {
     fn handler_name(&self) -> String;
 
     fn handler_path(&self, fork_or_feature_name: &str) -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("consensus-spec-tests")
-            .join("tests")
+        crate::fixture_root()
             .join(Self::config_name())
             .join(fork_or_feature_name)
             .join(Self::runner_name())
@@ -148,7 +146,8 @@ pub trait Handler {
                 let path = test_case_dir.path();
                 let manifest_only = path.join("manifest.yaml").is_file()
                     && fs::read_dir(&path).expect("case dir exists").all(|entry| {
-                        entry.expect("case entry exists").file_name() == "manifest.yaml"
+                        let name = entry.expect("case entry exists").file_name();
+                        name == "manifest.yaml" || name == "config.yaml"
                     });
                 if manifest_only {
                     println!(

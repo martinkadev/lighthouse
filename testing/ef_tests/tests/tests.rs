@@ -1077,8 +1077,9 @@ fn bulk_randao_registrations_reject_invalid_signatures() {
         verifier.verify().is_ok()
     }
 
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("consensus-spec-tests/tests/minimal/eip8321/sanity/blocks/pyspec_tests/randao_commitment_registration_lifecycle");
+    let path = ef_tests::fixture_root().join(
+        "minimal/eip8321/sanity/blocks/pyspec_tests/randao_commitment_registration_lifecycle",
+    );
     let read = |name: &str| {
         snap::raw::Decoder::new()
             .decompress_vec(&std::fs::read(path.join(name)).unwrap())

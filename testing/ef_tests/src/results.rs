@@ -8,7 +8,7 @@ pub fn assert_tests_pass(handler_name: &str, path: &Path, results: &[CaseResult]
         && let Some(output) = std::env::var_os("EIP8321_RESULTS_PATH")
     {
         use std::io::Write;
-        let fixture_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("consensus-spec-tests/tests");
+        let fixture_root = crate::fixture_root();
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)

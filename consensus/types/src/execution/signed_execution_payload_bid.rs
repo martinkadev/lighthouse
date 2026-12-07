@@ -135,12 +135,10 @@ impl<E: EthSpec> ForkVersionDecode for SignedExecutionPayloadBid<E> {
             | ForkName::Fulu => Err(ssz::DecodeError::BytesInvalid(format!(
                 "unsupported fork for SignedExecutionPayloadBid: {fork_name}"
             ))),
-            ForkName::Gloas => {
+            ForkName::Gloas | ForkName::Eip8321 => {
                 SignedExecutionPayloadBidGloas::from_ssz_bytes(bytes).map(Self::Gloas)
             }
-            ForkName::Heze | ForkName::Eip8321 => {
-                SignedExecutionPayloadBidHeze::from_ssz_bytes(bytes).map(Self::Heze)
-            }
+            ForkName::Heze => SignedExecutionPayloadBidHeze::from_ssz_bytes(bytes).map(Self::Heze),
         }
     }
 }
@@ -169,10 +167,10 @@ impl<'de, E: EthSpec> ContextDeserialize<'de, ForkName> for SignedExecutionPaylo
                     context
                 )));
             }
-            ForkName::Gloas => {
+            ForkName::Gloas | ForkName::Eip8321 => {
                 Self::Gloas(Deserialize::deserialize(deserializer).map_err(convert_err)?)
             }
-            ForkName::Heze | ForkName::Eip8321 => {
+            ForkName::Heze => {
                 Self::Heze(Deserialize::deserialize(deserializer).map_err(convert_err)?)
             }
         })

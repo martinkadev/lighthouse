@@ -884,11 +884,16 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
                 })
             }
             BeaconState::Eip8321(_) => {
-                let SignedExecutionPayloadBid::Heze(signed_execution_payload_bid) =
+                let eth1_data = eth1_data.ok_or_else(|| {
+                    BlockProductionError::InvalidBlockVariant(
+                        "EIP-8321 block production requires Eth1 data".to_string(),
+                    )
+                })?;
+                let SignedExecutionPayloadBid::Gloas(signed_execution_payload_bid) =
                     signed_execution_payload_bid
                 else {
                     return Err(BlockProductionError::InvalidBlockVariant(
-                        "Cannot construct an EIP8321 block with a non-Heze execution payload bid"
+                        "Cannot construct an EIP8321 block with a non-Gloas execution payload bid"
                             .to_string(),
                     ));
                 };
@@ -900,6 +905,9 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
                     state_root: Hash256::ZERO,
                     body: BeaconBlockBodyEip8321 {
                         randao_reveal,
+                        eth1_data,
+                        deposits: ProgressiveVariableList::try_from_iter(deposits)
+                            .map_err(BlockProductionError::SszTypesError)?,
                         graffiti,
                         // The operation list lengths are bounded by the op pool packing limits above.
                         proposer_slashings: ProgressiveVariableList::try_from_iter(
@@ -1138,7 +1146,7 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
                     "Cannot produce an execution payload bid pre-Gloas".to_owned(),
                 ));
             }
-            BeaconState::Gloas(_) => {
+            BeaconState::Gloas(_) | BeaconState::Eip8321(_) => {
                 let bid = ExecutionPayloadBidGloas::<T::EthSpec> {
                     parent_block_hash: executed_ancestor_hash,
                     parent_block_root: parent_root,
@@ -1159,7 +1167,7 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
                     signature,
                 })
             }
-            BeaconState::Heze(_) | BeaconState::Eip8321(_) => {
+            BeaconState::Heze(_) => {
                 let bid = ExecutionPayloadBidHeze::<T::EthSpec> {
                     parent_block_hash: executed_ancestor_hash,
                     parent_block_root: parent_root,

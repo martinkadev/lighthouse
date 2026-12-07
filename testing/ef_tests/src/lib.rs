@@ -23,6 +23,15 @@ mod handler;
 mod results;
 mod type_name;
 
+/// Root containing the preset directories of locally generated or downloaded vectors.
+pub fn fixture_root() -> std::path::PathBuf {
+    std::env::var_os("EIP8321_TEST_VECTORS")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("consensus-spec-tests/tests")
+        })
+}
+
 pub fn testing_spec<E: EthSpec>(fork_name: ForkName) -> ChainSpec {
     without_eip8198(fork_name.make_genesis_spec(E::default_spec()))
 }

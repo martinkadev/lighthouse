@@ -1,0 +1,20 @@
+--- a/tests/core/pyspec/eth_consensus_specs/test/eip8321/sanity/test_blocks.py
++++ b/tests/core/pyspec/eth_consensus_specs/test/eip8321/sanity/test_blocks.py
+@@ -27 +26,0 @@
+-    assert len(registrations) <= spec.MAX_RANDAO_COMMITMENT_REGISTRATIONS
+@@ -31,5 +30,10 @@
+-    block = build_empty_block_for_next_slot(spec, state)
+-    block.body.randao_commitment_registrations = spec.RandaoCommitmentRegistrations(
+-        data=registrations
+-    )
+-    blocks = [state_transition_and_sign_block(spec, state, block)]
++    # Mainnet has 256 test validators but permits only 128 registrations per block.
++    # Batch within the same epoch so the activation assertions remain unchanged.
++    blocks = []
++    limit = int(spec.MAX_RANDAO_COMMITMENT_REGISTRATIONS)
++    for start in range(0, len(registrations), limit):
++        block = build_empty_block_for_next_slot(spec, state)
++        block.body.randao_commitment_registrations = spec.RandaoCommitmentRegistrations(
++            data=registrations[start : start + limit]
++        )
++        blocks.append(state_transition_and_sign_block(spec, state, block))

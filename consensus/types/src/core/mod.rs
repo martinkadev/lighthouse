@@ -36,8 +36,8 @@ pub use graffiti::{GRAFFITI_BYTES_LEN, Graffiti, GraffitiString};
 pub use list_ref::ListRef;
 pub use non_zero_usize::new_non_zero_usize;
 pub use preset::{
-    AltairPreset, BasePreset, BellatrixPreset, CapellaPreset, DenebPreset, ElectraPreset,
-    FuluPreset, GloasPreset, HezePreset,
+    AltairPreset, BasePreset, BellatrixPreset, CapellaPreset, DenebPreset, Eip8321Preset,
+    ElectraPreset, FuluPreset, GloasPreset, HezePreset,
 };
 pub use relative_epoch::{Error as RelativeEpochError, RelativeEpoch};
 pub use signing_data::{SignedRoot, SigningData};
