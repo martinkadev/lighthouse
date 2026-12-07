@@ -112,9 +112,8 @@ fn progressive_block_body_errors_propagate() {
         let spec = fork.make_genesis_spec(E::default_spec());
         let mut block = BeaconBlock::<E>::empty(&spec);
         let mut body = block.body_mut();
-        // `deposits` was removed from the block body in Heze (and stays removed in
-        // EIP8321).
-        if fork == ForkName::Gloas {
+        // `deposits` is retained in Gloas and EIP-8321 and removed only in Heze.
+        if fork != ForkName::Heze {
             body.set_deposits_from_iter(vec![
                 test_arbitrary_instance();
                 <E as EthSpec>::MaxDeposits::to_usize()
@@ -155,7 +154,7 @@ fn progressive_block_body_errors_propagate() {
             body.voluntary_exits_push(test_arbitrary_instance()),
             Err(BeaconStateError::SszTypesError(_))
         ));
-        if fork == ForkName::Gloas {
+        if fork != ForkName::Heze {
             assert_eq!(
                 block.body().deposits().unwrap().len(),
                 <E as EthSpec>::MaxDeposits::to_usize()

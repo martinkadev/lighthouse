@@ -183,7 +183,7 @@ impl ForkName {
                 spec.electra_fork_epoch = Some(Epoch::new(0));
                 spec.fulu_fork_epoch = Some(Epoch::new(0));
                 spec.gloas_fork_epoch = Some(Epoch::new(0));
-                spec.heze_fork_epoch = Some(Epoch::new(0));
+                spec.heze_fork_epoch = None;
                 spec.eip8321_fork_epoch = Some(Epoch::new(0));
                 spec
             }
@@ -204,7 +204,7 @@ impl ForkName {
             ForkName::Fulu => Some(ForkName::Electra),
             ForkName::Gloas => Some(ForkName::Fulu),
             ForkName::Heze => Some(ForkName::Gloas),
-            ForkName::Eip8321 => Some(ForkName::Heze),
+            ForkName::Eip8321 => Some(ForkName::Gloas),
         }
     }
 
@@ -220,8 +220,8 @@ impl ForkName {
             ForkName::Deneb => Some(ForkName::Electra),
             ForkName::Electra => Some(ForkName::Fulu),
             ForkName::Fulu => Some(ForkName::Gloas),
-            ForkName::Gloas => Some(ForkName::Heze),
-            ForkName::Heze => Some(ForkName::Eip8321),
+            ForkName::Gloas => Some(ForkName::Eip8321),
+            ForkName::Heze => None,
             ForkName::Eip8321 => None,
         }
     }
@@ -255,7 +255,7 @@ impl ForkName {
     }
 
     pub fn heze_enabled(self) -> bool {
-        self >= ForkName::Heze
+        self == ForkName::Heze
     }
 
     pub fn eip8321_enabled(self) -> bool {
@@ -369,11 +369,32 @@ mod test {
     fn previous_and_next_fork_consistent() {
         assert_eq!(ForkName::latest().next_fork(), None);
         assert_eq!(ForkName::Base.previous_fork(), None);
+        // Heze remains an independent Gloas successor, outside the EIP-8321 path.
+        assert_eq!(ForkName::Heze.previous_fork(), Some(ForkName::Gloas));
+        assert_eq!(ForkName::Heze.next_fork(), None);
 
-        for (prev_fork, fork) in ForkName::list_all().into_iter().tuple_windows() {
+        for (prev_fork, fork) in ForkName::list_all()
+            .into_iter()
+            .filter(|fork| *fork != ForkName::Heze)
+            .tuple_windows()
+        {
             assert_eq!(prev_fork.next_fork(), Some(fork));
             assert_eq!(fork.previous_fork(), Some(prev_fork));
         }
+    }
+
+    #[test]
+    fn eip8321_is_a_gloas_feature_fork() {
+        let spec = ForkName::Eip8321
+            .make_genesis_spec(<crate::MinimalEthSpec as crate::EthSpec>::default_spec());
+        assert_eq!(ForkName::Eip8321.previous_fork(), Some(ForkName::Gloas));
+        assert_eq!(spec.heze_fork_epoch, None);
+        assert!(!ForkName::Eip8321.heze_enabled());
+        assert!(ForkName::Eip8321.gloas_enabled());
+        assert_eq!(
+            spec.fork_at_epoch(crate::Epoch::new(0)).current_version,
+            spec.eip8321_fork_version
+        );
     }
 
     #[test]
@@ -414,7 +435,11 @@ mod test {
 
     #[test]
     fn fork_ord_consistent() {
-        for (prev_fork, fork) in ForkName::list_all().into_iter().tuple_windows() {
+        for (prev_fork, fork) in ForkName::list_all()
+            .into_iter()
+            .filter(|fork| *fork != ForkName::Heze)
+            .tuple_windows()
+        {
             assert_eq!(prev_fork.next_fork(), Some(fork));
             assert_eq!(fork.previous_fork(), Some(prev_fork));
             assert!(prev_fork < fork);

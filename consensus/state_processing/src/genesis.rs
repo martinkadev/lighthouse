@@ -202,7 +202,7 @@ pub fn initialize_beacon_state_from_eth1<E: EthSpec>(
     {
         upgrade_to_eip8321(&mut state, spec)?;
 
-        // Remove intermediate Heze fork from `state.fork`.
+        // Remove intermediate Gloas fork from `state.fork`.
         state.fork_mut().previous_version = spec.eip8321_fork_version;
     }
 
@@ -255,7 +255,7 @@ pub fn genesis_block<E: EthSpec>(
         }
         BeaconBlock::Eip8321(eip8321_block) => {
             eip8321_block.body.signed_execution_payload_bid.message =
-                state.latest_execution_payload_bid_heze()?.clone();
+                state.latest_execution_payload_bid_gloas()?.clone();
         }
     }
     Ok(block)

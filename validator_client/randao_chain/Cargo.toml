@@ -10,7 +10,7 @@ path = "src/lib.rs"
 
 [dependencies]
 account_utils = { workspace = true }
-blake3 = { workspace = true }
+alloy-primitives = { workspace = true }
 bls = { workspace = true }
 hex = { workspace = true }
 parking_lot = { workspace = true }

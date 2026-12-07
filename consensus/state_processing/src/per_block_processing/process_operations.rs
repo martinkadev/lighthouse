@@ -11,8 +11,8 @@ use crate::per_block_processing::verify_payload_attestation::verify_payload_atte
 use ssz_types::FixedVector;
 use typenum::U33;
 use types::consts::altair::{PARTICIPATION_FLAG_WEIGHTS, PROPOSER_WEIGHT, WEIGHT_DENOMINATOR};
+use types::consts::eip8321::UNSET_RANDAO_COMMITMENT;
 use types::consts::gloas::PAYLOAD_BUILDER_VERSION;
-use types::consts::heze::UNSET_RANDAO_COMMITMENT;
 use types::is_builder_withdrawal_credential;
 
 pub fn process_operations<E: EthSpec, Payload: AbstractExecPayload<E>>(

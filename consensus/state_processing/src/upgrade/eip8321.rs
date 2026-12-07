@@ -2,10 +2,10 @@ use milhouse::ProgressiveList;
 use std::mem;
 use types::{
     BeaconState, BeaconStateEip8321, BeaconStateError as Error, ChainSpec, EthSpec, Fork,
-    consts::heze::UNSET_RANDAO_COMMITMENT,
+    consts::eip8321::UNSET_RANDAO_COMMITMENT,
 };
 
-/// Transform a `Heze` state into an `EIP8321` state.
+/// Transform a `Gloas` state into an `EIP8321` state.
 pub fn upgrade_to_eip8321<E: EthSpec>(
     pre_state: &mut BeaconState<E>,
     spec: &ChainSpec,
@@ -22,7 +22,7 @@ pub fn upgrade_state_to_eip8321<E: EthSpec>(
     spec: &ChainSpec,
 ) -> Result<BeaconState<E>, Error> {
     let epoch = pre_state.current_epoch();
-    let pre = pre_state.as_heze_mut()?;
+    let pre = pre_state.as_gloas_mut()?;
     // Where possible, use something like `mem::take` to move fields from behind the &mut
     // reference. For other fields that don't have a good default value, use `clone`.
     //
@@ -44,7 +44,10 @@ pub fn upgrade_state_to_eip8321<E: EthSpec>(
         block_roots: pre.block_roots.clone(),
         state_roots: pre.state_roots.clone(),
         historical_roots: mem::take(&mut pre.historical_roots),
-        // Eth1 fields were removed from the state in Heze.
+        // Preserve the Gloas Eth1 fields.
+        eth1_data: pre.eth1_data.clone(),
+        eth1_data_votes: mem::take(&mut pre.eth1_data_votes),
+        eth1_deposit_index: pre.eth1_deposit_index,
         // Registry
         validators: mem::take(&mut pre.validators),
         balances: mem::take(&mut pre.balances),
@@ -71,7 +74,8 @@ pub fn upgrade_state_to_eip8321<E: EthSpec>(
         next_withdrawal_index: pre.next_withdrawal_index,
         next_withdrawal_validator_index: pre.next_withdrawal_validator_index,
         historical_summaries: pre.historical_summaries.clone(),
-        // Electra (`deposit_requests_start_index` was removed in Heze)
+        // Electra
+        deposit_requests_start_index: pre.deposit_requests_start_index,
         deposit_balance_to_consume: pre.deposit_balance_to_consume,
         exit_balance_to_consume: pre.exit_balance_to_consume,
         earliest_exit_epoch: pre.earliest_exit_epoch,

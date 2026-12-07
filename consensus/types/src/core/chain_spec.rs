@@ -407,9 +407,11 @@ impl ChainSpec {
     /// If no future forks are scheduled, this function returns `None`.
     pub fn next_fork_epoch<E: EthSpec>(&self, slot: Slot) -> Option<(ForkName, Epoch)> {
         let current_fork_name = self.fork_name_at_slot::<E>(slot);
-        let next_fork_name = current_fork_name.next_fork()?;
-        let fork_epoch = self.fork_epoch(next_fork_name)?;
-        Some((next_fork_name, fork_epoch))
+        ForkName::list_all()
+            .into_iter()
+            .filter(|fork| *fork > current_fork_name)
+            .filter_map(|fork| self.fork_epoch(fork).map(|epoch| (fork, epoch)))
+            .min_by_key(|(_, epoch)| *epoch)
     }
 
     /// Returns the name of the fork which is active at `slot`.
@@ -3756,6 +3758,32 @@ mod tests {
             if let Some(fork_epoch) = spec.fork_epoch(fork_name) {
                 assert_eq!(spec.fork_name_at_epoch(fork_epoch), fork_name);
             }
+        }
+    }
+
+    #[test]
+    fn gloas_successor_schedule_uses_the_configured_feature_fork() {
+        type E = MainnetEthSpec;
+        let activation = Epoch::new(4);
+        let before = Epoch::new(1).start_slot(E::slots_per_epoch());
+        for successor in [ForkName::Eip8321, ForkName::Heze] {
+            let mut spec = ForkName::Gloas.make_genesis_spec(ChainSpec::mainnet());
+            match successor {
+                ForkName::Eip8321 => spec.eip8321_fork_epoch = Some(activation),
+                ForkName::Heze => spec.heze_fork_epoch = Some(activation),
+                _ => unreachable!("test only covers the two Gloas successors"),
+            }
+            assert_eq!(
+                spec.next_fork_epoch::<E>(before),
+                Some((successor, activation))
+            );
+            let fork = spec.fork_at_epoch(activation);
+            assert_eq!(fork.previous_version, spec.gloas_fork_version);
+            assert_eq!(fork.current_version, spec.fork_version_for_name(successor));
+            assert_eq!(
+                spec.next_fork_epoch::<E>(activation.start_slot(E::slots_per_epoch())),
+                None
+            );
         }
     }
 

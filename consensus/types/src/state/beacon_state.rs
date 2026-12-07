@@ -498,8 +498,8 @@ impl From<BeaconStateHash> for Hash256 {
             tree_hash(
                 struct_behaviour = "progressive_container",
                 active_fields(
-                    1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-                    1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+                    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
                 )
             )
         )
@@ -558,19 +558,19 @@ where
 
     // Ethereum 1.0 chain data
     #[superstruct(
-        only(Base, Altair, Bellatrix, Capella, Deneb, Electra, Fulu, Gloas),
+        only(Base, Altair, Bellatrix, Capella, Deneb, Electra, Fulu, Gloas, Eip8321),
         partial_getter()
     )]
     #[metastruct(exclude_from(tree_lists))]
     pub eth1_data: Eth1Data,
     #[superstruct(
-        only(Base, Altair, Bellatrix, Capella, Deneb, Electra, Fulu, Gloas),
+        only(Base, Altair, Bellatrix, Capella, Deneb, Electra, Fulu, Gloas, Eip8321),
         partial_getter()
     )]
     #[cfg_attr(feature = "arbitrary", arbitrary(default))]
     pub eth1_data_votes: List<Eth1Data, E::SlotsPerEth1VotingPeriod>,
     #[superstruct(
-        only(Base, Altair, Bellatrix, Capella, Deneb, Electra, Fulu, Gloas),
+        only(Base, Altair, Bellatrix, Capella, Deneb, Electra, Fulu, Gloas, Eip8321),
         partial_getter(copy)
     )]
     #[metastruct(exclude_from(tree_lists))]
@@ -747,7 +747,7 @@ where
     pub historical_summaries: List<HistoricalSummary, E::HistoricalRootsLimit>,
 
     // Electra
-    #[superstruct(only(Electra, Fulu, Gloas), partial_getter(copy))]
+    #[superstruct(only(Electra, Fulu, Gloas, Eip8321), partial_getter(copy))]
     #[metastruct(exclude_from(tree_lists))]
     #[serde(with = "serde_utils::quoted_u64")]
     pub deposit_requests_start_index: u64,
@@ -844,14 +844,14 @@ where
 
     #[cfg_attr(feature = "arbitrary", arbitrary(default))]
     #[superstruct(
-        only(Gloas),
+        only(Gloas, Eip8321),
         partial_getter(rename = "latest_execution_payload_bid_gloas")
     )]
     #[metastruct(exclude_from(tree_lists))]
     pub latest_execution_payload_bid: ExecutionPayloadBidGloas<E>,
     #[cfg_attr(feature = "arbitrary", arbitrary(default))]
     #[superstruct(
-        only(Heze, Eip8321),
+        only(Heze),
         partial_getter(rename = "latest_execution_payload_bid_heze")
     )]
     #[metastruct(exclude_from(tree_lists))]
@@ -1657,7 +1657,7 @@ impl<E: EthSpec> BeaconState<E> {
             BeaconState::Heze(state) => Ok(ExecutionPayloadBidRef::Heze(
                 &state.latest_execution_payload_bid,
             )),
-            BeaconState::Eip8321(state) => Ok(ExecutionPayloadBidRef::Heze(
+            BeaconState::Eip8321(state) => Ok(ExecutionPayloadBidRef::Gloas(
                 &state.latest_execution_payload_bid,
             )),
         }
@@ -1680,7 +1680,7 @@ impl<E: EthSpec> BeaconState<E> {
             BeaconState::Heze(state) => Ok(ExecutionPayloadBidRefMut::Heze(
                 &mut state.latest_execution_payload_bid,
             )),
-            BeaconState::Eip8321(state) => Ok(ExecutionPayloadBidRefMut::Heze(
+            BeaconState::Eip8321(state) => Ok(ExecutionPayloadBidRefMut::Gloas(
                 &mut state.latest_execution_payload_bid,
             )),
         }
@@ -2553,7 +2553,7 @@ impl<E: EthSpec> BeaconState<E> {
         }
         // EIP-8321: one commitment entry per validator, initialised to `UNSET_RANDAO_COMMITMENT`.
         if let Ok(randao_commitments) = self.randao_commitments_mut() {
-            randao_commitments.push(crate::consts::heze::UNSET_RANDAO_COMMITMENT)?;
+            randao_commitments.push(crate::consts::eip8321::UNSET_RANDAO_COMMITMENT)?;
         }
 
         // Keep the pubkey cache up to date if it was up to date prior to this call.
@@ -3957,15 +3957,10 @@ pub const BEACON_STATE_ACTIVE_FIELDS_HEZE: [bool; 46] = {
     fields
 };
 
-/// EIP8321 `active_fields(width=48, gaps=(8, 9, 10, 28))` for the EIP8321 state.
+/// EIP8321 `active_fields(width=48)` for the EIP8321 state.
 ///
-/// This is the Heze layout plus `randao_commitments` and `pending_randao_commitments`.
-pub const BEACON_STATE_ACTIVE_FIELDS_EIP8321: [bool; 48] = [
-    true, true, true, true, true, true, true, true, false, false, false, true, true, true, true,
-    true, true, true, true, true, true, true, true, true, true, true, true, true, false, true,
-    true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
-    true, true,
-];
+/// This is the Gloas layout plus `randao_commitments` and `pending_randao_commitments`.
+pub const BEACON_STATE_ACTIVE_FIELDS_EIP8321: [bool; 48] = [true; 48];
 
 impl<E: EthSpec> BeaconState<E> {
     /// The number of fields of the `BeaconState` rounded up to the nearest power of two.
@@ -4336,7 +4331,7 @@ mod progressive_container_tests {
         );
         assert_eq!(BEACON_STATE_ACTIVE_FIELDS_EIP8321.len(), 48);
         for index in [8, 9, 10, 28] {
-            assert!(!BEACON_STATE_ACTIVE_FIELDS_EIP8321[index]);
+            assert!(BEACON_STATE_ACTIVE_FIELDS_EIP8321[index]);
         }
     }
 }

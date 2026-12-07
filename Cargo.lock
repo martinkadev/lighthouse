@@ -1744,19 +1744,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "blake3"
-version = "1.8.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d9e454fc11f76977dc803893aff6304ed33d6a26efae8696573bea74baa27ae"
-dependencies = [
- "arrayvec",
- "cc",
- "cfg-if",
- "constant_time_eq",
- "cpufeatures 0.3.1",
-]
-
-[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2493,12 +2480,6 @@ dependencies = [
  "quote",
  "unicode-xid",
 ]
-
-[[package]]
-name = "constant_time_eq"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
 
 [[package]]
 name = "context_deserialize"
@@ -8280,7 +8261,7 @@ name = "randao_chain"
 version = "8.4.0-rc.0"
 dependencies = [
  "account_utils",
- "blake3",
+ "alloy-primitives",
  "bls",
  "hex",
  "parking_lot",
@@ -9626,9 +9607,9 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 name = "state_processing"
 version = "0.2.0"
 dependencies = [
+ "alloy-primitives",
  "arbitrary",
  "beacon_chain",
- "blake3",
  "bls",
  "educe",
  "ethereum_hashing",

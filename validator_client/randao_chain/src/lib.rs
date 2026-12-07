@@ -4,12 +4,12 @@
 //! commitment and then, for every proposal, reveals a preimage instead of a BLS signature. This
 //! crate owns the validator-client side of that scheme:
 //!
-//! - generation of the chain itself: `c_i = blake3(HASH_CHAIN_RANDAO || c_{i-1})`;
+//! - generation of the chain itself: `c_i = keccak256(HASH_CHAIN_RANDAO || c_{i-1})`;
 //! - per-validator persistence of the chain seed, the current index and the registration state;
 //! - `commitment()` / `next_reveal()` for registration and block proposal.
 //!
 //! The chain is derived lazily from the persisted seed and cached in memory. Deriving all
-//! `2**16` links costs ~65k blake3 invocations, which is cheap enough to do on demand and
+//! `2**16` links costs ~65k keccak256 invocations, which is cheap enough to do on demand and
 //! avoids storing the 2 MiB of links on disk.
 
 use account_utils::write_file_via_temporary;
@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use types::consts::heze::{HASH_CHAIN_RANDAO_DST, UNSET_RANDAO_COMMITMENT};
+use types::consts::eip8321::{HASH_CHAIN_RANDAO_DST, UNSET_RANDAO_COMMITMENT};
 use types::{Epoch, Hash256};
 
 /// Number of links in a hash chain (`2**16`, per the EIP-8321 spec).
@@ -89,12 +89,12 @@ pub struct PersistedState {
     pub activation_epoch: Option<Epoch>,
 }
 
-/// Derive the next link of a hash chain: `blake3(HASH_CHAIN_RANDAO || previous)`.
+/// Derive the next link of a hash chain: `keccak256(HASH_CHAIN_RANDAO || previous)`.
 pub fn next_link(previous: &Hash256) -> Hash256 {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(HASH_CHAIN_RANDAO_DST);
-    hasher.update(previous.as_slice());
-    Hash256::from_slice(hasher.finalize().as_bytes())
+    let mut preimage = Vec::with_capacity(HASH_CHAIN_RANDAO_DST.len().saturating_add(32));
+    preimage.extend_from_slice(HASH_CHAIN_RANDAO_DST);
+    preimage.extend_from_slice(previous.as_slice());
+    Hash256::from(alloy_primitives::keccak256(&preimage).0)
 }
 
 /// A fully-derived hash chain.

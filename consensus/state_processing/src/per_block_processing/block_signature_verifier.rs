@@ -9,7 +9,7 @@ use bls::{PublicKey, PublicKeyBytes, SignatureSet, verify_signature_sets};
 use std::borrow::Cow;
 use types::{
     AbstractExecPayload, BeaconState, BeaconStateError, ChainSpec, EthSpec, Hash256,
-    SignedBeaconBlock, consts::heze::UNSET_RANDAO_COMMITMENT,
+    SignedBeaconBlock, consts::eip8321::UNSET_RANDAO_COMMITMENT,
 };
 
 pub type Result<T> = std::result::Result<T, Error>;

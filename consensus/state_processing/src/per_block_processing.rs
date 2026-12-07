@@ -14,8 +14,8 @@ use tree_hash::TreeHash;
 use typenum::Unsigned;
 use types::{
     consts::{
+        eip8321::{HASH_CHAIN_RANDAO_DST, UNSET_RANDAO_COMMITMENT},
         gloas::{BUILDER_INDEX_SELF_BUILD, PAYLOAD_BUILDER_VERSION},
-        heze::{HASH_CHAIN_RANDAO_DST, UNSET_RANDAO_COMMITMENT},
     },
     *,
 };
@@ -383,21 +383,19 @@ pub fn process_randao<E: EthSpec, Payload: AbstractExecPayload<E>>(
     Ok(())
 }
 
-/// Compute an EIP8321hash-chain commitment from a reveal:
-/// `blake3(HASH_CHAIN_RANDAO_DST || reveal)`.
+/// Compute an EIP-8321 hash-chain commitment from a reveal:
+/// `keccak256(HASH_CHAIN_RANDAO_DST || reveal)`.
 pub fn hash_chain_commitment(reveal: Hash256) -> Hash256 {
     let mut preimage = Vec::with_capacity(HASH_CHAIN_RANDAO_DST.len().saturating_add(32));
     preimage.extend_from_slice(HASH_CHAIN_RANDAO_DST);
     preimage.extend_from_slice(reveal.as_slice());
-    Hash256::from_slice(blake3::hash(&preimage).as_bytes())
+    Hash256::from(alloy_primitives::keccak256(&preimage).0)
 }
 
-/// Fold a hash-chain reveal into the RANDAO accumulator: `blake3(mix || reveal)`.
+/// Fold a hash-chain reveal into the RANDAO accumulator: `keccak256(mix || reveal)`.
 pub fn hash_chain_mix(mix: Hash256, reveal: Hash256) -> Hash256 {
-    let mut preimage = [0u8; 64];
-    preimage[..32].copy_from_slice(mix.as_slice());
-    preimage[32..].copy_from_slice(reveal.as_slice());
-    Hash256::from_slice(blake3::hash(&preimage).as_bytes())
+    let preimage = [mix.as_slice(), reveal.as_slice()].concat();
+    Hash256::from(alloy_primitives::keccak256(&preimage).0)
 }
 
 /// Returns `true` if the signature is serialized as `G2_POINT_AT_INFINITY` (`0xc0 || 0x00..`).
@@ -428,13 +426,13 @@ fn process_hash_chain_randao<E: EthSpec, Payload: AbstractExecPayload<E>>(
         BlockProcessingError::RandaoSignatureInvalid
     );
 
-    // `blake3(HASH_CHAIN_RANDAO_DST + reveal) == commitment`
+    // `keccak256(HASH_CHAIN_RANDAO_DST + reveal) == commitment`
     block_verify!(
         hash_chain_commitment(reveal) == commitment,
         BlockProcessingError::RandaoSignatureInvalid
     );
 
-    // The accumulator uses `blake3(mix + reveal)` (not XOR) so copied commitments cannot
+    // The accumulator uses `keccak256(mix + reveal)` (not XOR) so copied commitments cannot
     // be used to cancel out entropy.
     let epoch = state.current_epoch();
     let mix = state.get_randao_mix(epoch)?;
@@ -1006,7 +1004,17 @@ mod eip8321_hash_tests {
     use super::*;
 
     #[test]
-    fn commitment_is_blake3_over_dst_and_reveal() {
+    fn keccak256_empty_known_answer() {
+        let expected = [
+            0xc5, 0xd2, 0x46, 0x01, 0x86, 0xf7, 0x23, 0x3c, 0x92, 0x7e, 0x7d, 0xb2, 0xdc, 0xc7,
+            0x03, 0xc0, 0xe5, 0x00, 0xb6, 0x53, 0xca, 0x82, 0x27, 0x3b, 0x7b, 0xfa, 0xd8, 0x04,
+            0x5d, 0x85, 0xa4, 0x70,
+        ];
+        assert_eq!(alloy_primitives::keccak256([]).as_slice(), &expected);
+    }
+
+    #[test]
+    fn commitment_is_keccak256_over_dst_and_reveal() {
         let reveal = Hash256::repeat_byte(0x11);
         let commitment = hash_chain_commitment(reveal);
 
@@ -1015,7 +1023,7 @@ mod eip8321_hash_tests {
         preimage.extend_from_slice(reveal.as_slice());
         assert_eq!(
             commitment,
-            Hash256::from_slice(blake3::hash(&preimage).as_bytes())
+            Hash256::from(alloy_primitives::keccak256(&preimage).0)
         );
 
         // Distinct reveals produce distinct commitments.

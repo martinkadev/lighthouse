@@ -43,7 +43,7 @@ pub mod gloas {
     pub const NUM_BLOCK_TIMELINESS_DEADLINES: usize = 2;
 }
 
-pub mod heze {
+pub mod eip8321 {
     use crate::Hash256;
 
     /// Domain separation tag for the hash-chain RANDAO chain (EIP-8321).
@@ -51,4 +51,9 @@ pub mod heze {
 
     /// Sentinel commitment indicating a validator has not registered a hash chain.
     pub const UNSET_RANDAO_COMMITMENT: Hash256 = Hash256::ZERO;
+}
+
+/// Backwards-compatible path for downstream users of the old feature branch.
+pub mod heze {
+    pub use super::eip8321::{HASH_CHAIN_RANDAO_DST, UNSET_RANDAO_COMMITMENT};
 }
