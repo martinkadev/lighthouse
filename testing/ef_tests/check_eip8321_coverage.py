@@ -19,7 +19,7 @@ for case in root.glob("*/*/*/*"):
         continue
     names = {entry.name for entry in case.iterdir()}
     key = case.relative_to(args.fixtures).as_posix()
-    if names == {"manifest.yaml"}:
+    if "manifest.yaml" in names and names <= {"manifest.yaml", "config.yaml"}:
         placeholders.append(key)
     elif names:
         expected.add(key)

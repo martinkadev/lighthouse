@@ -32,8 +32,11 @@ jobs:
           channel: stable
           cache-target: release
 
-      - name: Download published EIP-8321 vectors
-        run: testing/ef_tests/download_eip8321_vectors.sh "${{ matrix.preset }}"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.4"
+      - name: Generate pinned Gloas/Keccak EIP-8321 vectors
+        run: testing/ef_tests/generate_eip8321_vectors.sh "${{ matrix.preset }}"
 
       - name: Run EIP-8321 EF suites
         env:
@@ -66,8 +69,11 @@ jobs:
         preset: [mainnet, minimal]
     steps:
       - uses: actions/checkout@v4
-      - name: Download published fixtures
-        run: testing/ef_tests/download_eip8321_vectors.sh "${{ matrix.preset }}"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.4"
+      - name: Generate pinned fixtures
+        run: testing/ef_tests/generate_eip8321_vectors.sh "${{ matrix.preset }}"
       - uses: actions/download-artifact@v4
         with:
           pattern: eip8321-results-${{ matrix.preset }}-*
