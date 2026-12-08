@@ -247,6 +247,32 @@ impl BuilderOnlyProposer {
             ..Default::default()
         };
 
+        let bid = match &self.state {
+            BeaconState::Gloas(_) => ExecutionPayloadBid::Gloas(bid),
+            // EIP-8321 keeps the Heze bid.
+            BeaconState::Heze(_) | BeaconState::Eip8321(_) => {
+                ExecutionPayloadBid::Heze(ExecutionPayloadBidHeze {
+                    parent_block_hash: bid.parent_block_hash,
+                    parent_block_root: bid.parent_block_root,
+                    block_hash: bid.block_hash,
+                    prev_randao: bid.prev_randao,
+                    fee_recipient: bid.fee_recipient,
+                    gas_limit: bid.gas_limit,
+                    builder_index: bid.builder_index,
+                    slot: bid.slot,
+                    value: bid.value,
+                    execution_payment: bid.execution_payment,
+                    blob_kzg_commitments: bid.blob_kzg_commitments,
+                    execution_requests_root: bid.execution_requests_root,
+                    inclusion_list_bits: inclusion_list_bits.unwrap_or_default(),
+                })
+            }
+            state => panic!(
+                "builder bids start at Gloas, got a {} state",
+                state.fork_name_unchecked()
+            ),
+        };
+
         self.harness.sign_payload_bid(bid, &self.state)
     }
 
@@ -325,5 +351,220 @@ async fn gloas_block_production_without_an_execution_layer_needs_a_bid() {
         Err(BlockProductionError::NoViablePayloadBid) => {}
         Err(other) => panic!("expected NoViablePayloadBid, got {other:?}"),
         Ok(_) => panic!("a proposer with no execution layer and no bid has nothing to propose"),
+    }
+}
+
+/// A gossip bid cached before a late inclusion list arrived, whose bits miss that list, is
+/// skipped at production, while one covering it is used.
+#[tokio::test]
+async fn heze_gossip_bid_missing_a_late_inclusion_list_is_skipped_at_production() {
+    let Some(rig) = BuilderOnlyProposer::new(true) else {
+        return;
+    };
+
+    let inclusion_list_slot = Slot::new(0);
+    let key = rig
+        .harness
+        .chain
+        .inclusion_list_key(rig.genesis_block_root, inclusion_list_slot)
+        .unwrap();
+    let committee = rig
+        .harness
+        .chain
+        .get_inclusion_list_committee(&key)
+        .unwrap();
+    let dependent_root = key.dependent_root();
+    let late_submitter = committee[0];
+    rig.harness
+        .chain
+        .inclusion_list_store
+        .write()
+        .process_inclusion_list(GossipVerifiedInclusionList {
+            signed_inclusion_list: SignedInclusionList {
+                message: InclusionList {
+                    slot: inclusion_list_slot,
+                    validator_index: late_submitter,
+                    dependent_root,
+                    transactions: ProgressiveTransactions::default(),
+                },
+                signature: Signature::empty(),
+            },
+            is_timely: false,
+        });
+
+    rig.observe_bid(rig.signed_builder_bid(BID_VALUE, Some(InclusionListBits::<E>::default())));
+    match rig.produce_block().await {
+        Err(BlockProductionError::NoViablePayloadBid) => {}
+        Err(other) => panic!("expected NoViablePayloadBid, got {other:?}"),
+        Ok(_) => panic!("a bid missing a held inclusion list must not be used"),
+    }
+
+    let mut inclusion_list_bits = InclusionListBits::<E>::default();
+    for (position, validator_index) in committee.iter().enumerate() {
+        if *validator_index == late_submitter {
+            inclusion_list_bits.set(position, true).unwrap();
+        }
+    }
+    let covering_bid = rig.signed_builder_bid(BID_VALUE + 1, Some(inclusion_list_bits));
+    rig.observe_bid(covering_bid.clone());
+
+    let block = rig
+        .produce_block()
+        .await
+        .expect("a bid covering every held inclusion list is viable");
+    assert_eq!(
+        &block
+            .body()
+            .signed_execution_payload_bid()
+            .unwrap()
+            .clone_as_signed_execution_payload_bid(),
+        covering_bid.as_ref()
+    );
+}
+
+/// The self-built bid claims every inclusion list the node holds for the slot before the proposal,
+/// both timely and untimely.
+#[tokio::test]
+async fn heze_self_build_bid_claims_held_inclusion_lists() {
+    let mut spec = test_spec::<E>();
+    if !spec.fork_name_at_slot::<E>(Slot::new(0)).gloas_enabled() {
+        return;
+    }
+    spec.heze_fork_epoch = Some(Epoch::new(0));
+
+    let harness = BeaconChainHarness::builder(E::default())
+        .spec(Arc::new(spec))
+        .deterministic_keypairs(64)
+        .fresh_ephemeral_store()
+        .mock_execution_layer()
+        .build();
+
+    let inclusion_list_slot = Slot::new(0);
+    let parent_root = harness.head_block_root();
+    let key = harness
+        .chain
+        .inclusion_list_key(parent_root, inclusion_list_slot)
+        .unwrap();
+    let committee = harness.chain.get_inclusion_list_committee(&key).unwrap();
+    let dependent_root = key.dependent_root();
+
+    let timely_submitter = committee[0];
+    let late_submitter = *committee
+        .iter()
+        .find(|index| **index != timely_submitter)
+        .unwrap();
+
+    for (validator_index, is_timely) in [(timely_submitter, true), (late_submitter, false)] {
+        harness
+            .chain
+            .inclusion_list_store
+            .write()
+            .process_inclusion_list(GossipVerifiedInclusionList {
+                signed_inclusion_list: SignedInclusionList {
+                    message: InclusionList {
+                        slot: inclusion_list_slot,
+                        validator_index,
+                        dependent_root,
+                        transactions: ProgressiveTransactions::default(),
+                    },
+                    signature: Signature::empty(),
+                },
+                is_timely,
+            });
+    }
+
+    harness.advance_slot();
+    let state = harness.get_current_state();
+    let (block_contents, _, _) = harness.make_block_with_envelope(state, Slot::new(1)).await;
+
+    let SignedExecutionPayloadBidRef::Heze(signed_bid) = block_contents
+        .0
+        .message()
+        .body()
+        .signed_execution_payload_bid()
+        .unwrap()
+    else {
+        panic!("a Heze block should carry a Heze bid");
+    };
+    assert_eq!(signed_bid.message.builder_index, BUILDER_INDEX_SELF_BUILD);
+
+    // A validator holding several committee positions has all of them set
+    for (position, validator_index) in committee.iter().enumerate() {
+        let expected = *validator_index == timely_submitter || *validator_index == late_submitter;
+        assert_eq!(
+            signed_bid
+                .message
+                .inclusion_list_bits
+                .get(position)
+                .unwrap(),
+            expected,
+            "unexpected bit at committee position {position}"
+        );
+    }
+}
+
+/// [New in Eip8321: EIP-8321] A validator client only estimates when its commitment registration
+/// activates, so it may offer a hash-chain preimage before the commitment is active on-chain. With
+/// a real BLS reveal alongside, the block must use the legacy path and ignore the preimage; with
+/// only the point at infinity there is no valid reveal and production must fail.
+#[tokio::test]
+async fn eip8321_unregistered_proposer_falls_back_to_the_bls_reveal() {
+    let spec = test_spec::<E>();
+    if !spec.fork_name_at_slot::<E>(Slot::new(0)).eip8321_enabled() {
+        return;
+    }
+    let spec = Arc::new(spec);
+    let harness = BeaconChainHarness::builder(E::default())
+        .spec(spec.clone())
+        .deterministic_keypairs(64)
+        .fresh_ephemeral_store()
+        .mock_execution_layer()
+        .build();
+    harness.extend_to_slot(Slot::new(1)).await;
+
+    let slot = Slot::new(2);
+    harness.advance_slot();
+    let mut state = harness.get_current_state();
+    state_processing::state_advance::complete_state_advance(&mut state, None, slot, None, &spec)
+        .unwrap();
+    state.build_caches(&spec).unwrap();
+    let proposer_index = state.get_beacon_proposer_index(slot, &spec).unwrap();
+    assert_eq!(
+        state
+            .randao_commitments()
+            .unwrap()
+            .get(proposer_index)
+            .copied(),
+        Some(Hash256::ZERO),
+        "no validator is registered at genesis"
+    );
+    let bls_reveal = harness.sign_randao_reveal(&state, proposer_index, slot);
+    let early_preimage = Hash256::repeat_byte(0x42);
+
+    let produce = |randao_reveal: Signature| {
+        harness.chain.produce_block_with_verification_gloas(
+            randao_reveal,
+            slot,
+            GraffitiSettings::new(None, Some(GraffitiPolicy::PreserveUserGraffiti)),
+            ProduceBlockVerification::VerifyRandao,
+            BuilderConfig::empty(),
+            Some(early_preimage),
+        )
+    };
+
+    let (block, ..) = produce(bls_reveal.clone())
+        .await
+        .expect("the BLS reveal is valid for a proposer without an active commitment");
+    assert_eq!(
+        *block.body().hash_chain_reveal().unwrap(),
+        Hash256::ZERO,
+        "an unregistered proposer must not reveal a preimage"
+    );
+    assert_eq!(*block.body().randao_reveal(), bls_reveal);
+
+    match produce(Signature::infinity().unwrap()).await {
+        Err(BlockProductionError::HashChainRandaoUnexpected) => {}
+        Err(other) => panic!("expected HashChainRandaoUnexpected, got {other:?}"),
+        Ok(_) => panic!("a preimage without a usable BLS reveal cannot produce a valid block"),
     }
 }

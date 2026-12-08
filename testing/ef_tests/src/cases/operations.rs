@@ -23,8 +23,9 @@ use state_processing::{
             altair_deneb, base, gloas, process_attester_slashings,
             process_bls_to_execution_changes, process_deposits, process_exits,
             process_payload_attestation, process_proposer_slashings,
+            process_randao_commitment_registration,
         },
-        process_parent_execution_payload, process_sync_aggregate, withdrawals,
+        process_parent_execution_payload, process_randao, process_sync_aggregate, withdrawals,
     },
 };
 use std::fmt::Debug;
@@ -34,7 +35,8 @@ use types::{
     BeaconState, BlindedPayload, BuilderDepositRequest, BuilderExitRequest, ConsolidationRequest,
     Deposit, DepositRequest, ExecutionPayload, ForkVersionDecode, FullPayload, PayloadAttestation,
     ProposerSlashing, SignedBlsToExecutionChange, SignedExecutionPayloadBid,
-    SignedExecutionPayloadEnvelope, SignedVoluntaryExit, SyncAggregate, WithdrawalRequest,
+    SignedExecutionPayloadEnvelope, SignedRandaoCommitmentRegistration, SignedVoluntaryExit,
+    SyncAggregate, WithdrawalRequest,
 };
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -61,6 +63,20 @@ pub struct WithdrawalsPayload<E: EthSpec> {
 #[derive(Debug, Clone)]
 pub struct VoluntaryExitChurn {
     exit: SignedVoluntaryExit,
+}
+
+/// Newtype for testing hash-chain RANDAO reveals (EIP-8321).
+#[allow(dead_code)] // Constructed by the integration-test handler.
+#[derive(Debug, Clone)]
+pub struct RandaoBlock<E: EthSpec> {
+    block: BeaconBlock<E>,
+}
+
+/// Newtype for testing hash-chain RANDAO commitment registrations (EIP-8321).
+#[allow(dead_code)] // Constructed by the integration-test handler.
+#[derive(Debug, Clone)]
+pub struct RandaoCommitmentRegistrationOperation {
+    registration: SignedRandaoCommitmentRegistration,
 }
 
 /// Newtype for testing execution payload bids.
@@ -313,6 +329,76 @@ impl<E: EthSpec> Operation<E> for VoluntaryExitChurn {
         process_exits(
             state,
             std::slice::from_ref(&self.exit),
+            VerifySignatures::True,
+            spec,
+        )
+    }
+}
+
+impl<E: EthSpec> Operation<E> for RandaoBlock<E> {
+    type Error = BlockProcessingError;
+
+    fn handler_name() -> String {
+        "randao".into()
+    }
+
+    fn is_enabled_for_fork(fork_name: ForkName) -> bool {
+        fork_name.eip8321_enabled()
+    }
+
+    fn filename() -> String {
+        "block.ssz_snappy".into()
+    }
+
+    fn decode(path: &Path, _fork_name: ForkName, spec: &ChainSpec) -> Result<Self, Error> {
+        Ok(Self {
+            block: ssz_decode_file_with(path, |bytes| BeaconBlock::from_ssz_bytes(bytes, spec))?,
+        })
+    }
+
+    fn apply_to(
+        &self,
+        state: &mut BeaconState<E>,
+        spec: &ChainSpec,
+        _: &Operations<E, Self>,
+    ) -> Result<(), BlockProcessingError> {
+        let mut ctxt = ConsensusContext::new(state.slot());
+        process_randao(
+            state,
+            self.block.to_ref(),
+            VerifySignatures::True,
+            &mut ctxt,
+            spec,
+        )
+    }
+}
+
+impl<E: EthSpec> Operation<E> for RandaoCommitmentRegistrationOperation {
+    type Error = BlockProcessingError;
+
+    fn handler_name() -> String {
+        "randao_commitment_registration".into()
+    }
+
+    fn is_enabled_for_fork(fork_name: ForkName) -> bool {
+        fork_name.eip8321_enabled()
+    }
+
+    fn decode(path: &Path, _fork_name: ForkName, _spec: &ChainSpec) -> Result<Self, Error> {
+        Ok(Self {
+            registration: ssz_decode_file(path)?,
+        })
+    }
+
+    fn apply_to(
+        &self,
+        state: &mut BeaconState<E>,
+        spec: &ChainSpec,
+        _: &Operations<E, Self>,
+    ) -> Result<(), BlockProcessingError> {
+        process_randao_commitment_registration(
+            state,
+            &self.registration,
             VerifySignatures::True,
             spec,
         )

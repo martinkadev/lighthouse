@@ -167,6 +167,7 @@ pub trait EthSpec: 'static + Default + Sync + Send + Clone + Debug + PartialEq +
     type PTCSize: Unsigned + Clone + Sync + Send + Debug + PartialEq;
     type PtcWindowLength: Unsigned + Clone + Sync + Send + Debug + PartialEq;
     type MaxPayloadAttestations: Unsigned + Clone + Sync + Send + Debug + PartialEq;
+    type MaxRandaoCommitmentRegistrations: Unsigned + Clone + Sync + Send + Debug + PartialEq;
     type BuilderPendingPaymentsLimit: Unsigned + Clone + Sync + Send + Debug + PartialEq;
     type MaxBuildersPerWithdrawalsSweep: Unsigned + Clone + Sync + Send + Debug + PartialEq;
     type MaxBuilderDepositRequestsPerPayload: Unsigned + Clone + Sync + Send + Debug + PartialEq;
@@ -459,6 +460,12 @@ pub trait EthSpec: 'static + Default + Sync + Send + Clone + Debug + PartialEq +
     /// Returns the `MAX_SIGNED_INCLUSION_LIST_SIZE` constant for this specification.
     fn max_signed_inclusion_list_size() -> usize;
 
+    /// Returns the `MAX_RANDAO_COMMITMENT_REGISTRATIONS` constant for this specification.
+    fn max_randao_commitment_registrations() -> usize;
+
+    /// Returns the `COMMITMENT_REGISTRATION_DELAY` constant for this specification.
+    fn commitment_registration_delay() -> u64;
+
     /// Returns the `PAYLOAD_TIMELY_THRESHOLD` constant (PTC_SIZE / 2).
     fn payload_timely_threshold() -> usize {
         Self::PTCSize::to_usize() / 2
@@ -536,6 +543,7 @@ macro_rules! preset_types {
         type PTCSize = U<{ $spec::PTC_SIZE }>;
         type PtcWindowLength = U<{ $spec::PTC_WINDOW_LENGTH }>;
         type MaxPayloadAttestations = U<{ $spec::MAX_PAYLOAD_ATTESTATIONS }>;
+        type MaxRandaoCommitmentRegistrations = U<{ $spec::MAX_RANDAO_COMMITMENT_REGISTRATIONS }>;
         type MaxBuildersPerWithdrawalsSweep = U<{ $spec::MAX_BUILDERS_PER_WITHDRAWALS_SWEEP }>;
         type MaxBuilderDepositRequestsPerPayload =
             U<{ $spec::MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD }>;
@@ -579,6 +587,14 @@ impl EthSpec for MainnetEthSpec {
     fn max_signed_inclusion_list_size() -> usize {
         41112
     }
+
+    fn max_randao_commitment_registrations() -> usize {
+        128
+    }
+
+    fn commitment_registration_delay() -> u64 {
+        3
+    }
 }
 
 /// Ethereum Foundation minimal spec, as defined in the eth2.0-specs repo.
@@ -616,6 +632,14 @@ impl EthSpec for MinimalEthSpec {
     fn max_signed_inclusion_list_size() -> usize {
         41112
     }
+
+    fn max_randao_commitment_registrations() -> usize {
+        128
+    }
+
+    fn commitment_registration_delay() -> u64 {
+        3
+    }
 }
 
 /// Gnosis Beacon Chain specifications.
@@ -652,6 +676,14 @@ impl EthSpec for GnosisEthSpec {
 
     fn max_signed_inclusion_list_size() -> usize {
         41112
+    }
+
+    fn max_randao_commitment_registrations() -> usize {
+        128
+    }
+
+    fn commitment_registration_delay() -> u64 {
+        3
     }
 }
 

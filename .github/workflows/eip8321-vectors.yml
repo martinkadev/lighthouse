@@ -1,0 +1,45 @@
+name: eip8321-vectors
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - stable
+      - unstable
+      - 'pr/*'
+
+env:
+  RUSTFLAGS: "-D warnings -C debuginfo=0"
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  eip8321-vectors:
+    name: eip8321-vectors (${{ matrix.preset }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [mainnet, minimal]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: moonrepo/setup-rust@v1
+        with:
+          channel: stable
+          cache-target: release
+          bins: cargo-nextest
+
+      - name: Download official and EIP-8321 vectors
+        run: |
+          make -C testing/ef_tests
+          testing/ef_tests/download_eip8321_vectors.sh "${{ matrix.preset }}"
+
+      - name: Run EF tests
+        run: |
+          features=ef_tests,portable
+          if [ "${{ matrix.preset }}" = minimal ]; then
+            features="$features,spec-minimal"
+          fi
+          cargo nextest run --locked --release --no-fail-fast -p ef_tests --features "$features"

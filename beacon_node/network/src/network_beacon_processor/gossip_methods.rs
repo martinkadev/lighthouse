@@ -35,6 +35,7 @@ use beacon_chain::{
     sync_committee_verification::{self, Error as SyncCommitteeError},
     validator_monitor::{get_block_delay_ms, get_slot_delay_ms},
 };
+use beacon_chain::{BlockProcessingError, RandaoCommitmentRegistrationInvalidReason};
 use beacon_processor::{Work, WorkEvent};
 use lighthouse_network::{
     Client, GossipTopic, MessageAcceptance, MessageId, PeerAction, PeerId, PubsubMessage,
@@ -4533,6 +4534,60 @@ impl<T: BeaconChainTypes> NetworkBeaconProcessor<T> {
                     PeerAction::LowToleranceError,
                     "invalid_gossip_inclusion_list",
                 );
+            }
+        }
+    }
+
+    #[instrument(
+        level = "trace",
+        skip_all,
+        fields(
+            peer_id = %peer_id,
+            validator_index = registration.message.validator_index,
+        )
+    )]
+    pub fn process_gossip_randao_commitment_registration(
+        self: &Arc<Self>,
+        message_id: MessageId,
+        peer_id: PeerId,
+        registration: Box<types::SignedRandaoCommitmentRegistration>,
+        seen_timestamp: Duration,
+    ) {
+        let result = self
+            .chain
+            .verify_randao_commitment_registration_for_gossip(&registration, seen_timestamp);
+
+        match result {
+            Ok(()) => {
+                let inserted = self
+                    .chain
+                    .op_pool
+                    .insert_randao_commitment_registration(*registration);
+                let acceptance = if inserted {
+                    MessageAcceptance::Accept
+                } else {
+                    MessageAcceptance::Ignore
+                };
+                self.propagate_validation_result(message_id, peer_id, acceptance);
+            }
+            Err(BlockProcessingError::RandaoCommitmentRegistrationInvalid {
+                reason:
+                    RandaoCommitmentRegistrationInvalidReason::CommitmentAlreadySet
+                    | RandaoCommitmentRegistrationInvalidReason::CommitmentAlreadyPending,
+                ..
+            }) => {
+                self.propagate_validation_result(message_id, peer_id, MessageAcceptance::Ignore);
+            }
+            Err(BlockProcessingError::RandaoCommitmentRegistrationInvalid { .. }) => {
+                self.propagate_validation_result(message_id, peer_id, MessageAcceptance::Reject);
+                self.gossip_penalize_peer(
+                    peer_id,
+                    PeerAction::LowToleranceError,
+                    "invalid_gossip_randao_commitment_registration",
+                );
+            }
+            Err(_) => {
+                self.propagate_validation_result(message_id, peer_id, MessageAcceptance::Ignore);
             }
         }
     }

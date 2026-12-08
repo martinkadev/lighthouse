@@ -5,7 +5,7 @@ use context_deserialize::ContextDeserialize;
 use educe::Educe;
 use std::fs::{self, DirEntry};
 use std::marker::PhantomData;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use types::{BeaconState, EthSpec, ForkName};
 
 pub trait Handler {
@@ -48,6 +48,12 @@ pub trait Handler {
             // TODO(heze): remove this skip once Heze spec test vectors are published in
             // consensus-spec-tests.
             if fork_name == ForkName::Heze {
+                continue;
+            }
+            // EIP-8321 vectors are published separately from consensus-spec-tests, and not
+            // every runner has them, so only run the handlers that ship EIP-8321 cases.
+            if fork_name == ForkName::Eip8321 && !self.handler_path(&fork_name.to_string()).is_dir()
+            {
                 continue;
             }
             if !self.disabled_forks().contains(&fork_name) && self.is_enabled_for_fork(fork_name) {
@@ -99,6 +105,11 @@ pub trait Handler {
             .filter_map(as_directory)
             .flat_map(|suite| fs::read_dir(suite.path()).expect("suite dir exists"))
             .filter_map(as_directory)
+            .filter(|test_case_dir| {
+                // Some EIP-8321 fixtures only record that a case ran in the spec generator
+                // (e.g. hash known-answer checks) and ship no inputs to replay.
+                fork_name != ForkName::Eip8321 || !is_manifest_only(&test_case_dir.path())
+            })
             .map(|test_case_dir| {
                 let path = test_case_dir.path();
                 let case = Self::Case::load_from_dir(&path, fork_name).expect("test should load");
@@ -1343,4 +1354,15 @@ impl<E: EthSpec + TypeName, O: Operation<E>> Handler for OperationsHandler<E, O>
     fn handler_name(&self) -> String {
         O::handler_name()
     }
+}
+
+/// Returns `true` if a test case directory holds only metadata and no test inputs.
+fn is_manifest_only(path: &Path) -> bool {
+    path.join("manifest.yaml").is_file()
+        && fs::read_dir(path).is_ok_and(|entries| {
+            entries.flatten().all(|entry| {
+                let name = entry.file_name();
+                name == "manifest.yaml" || name == "config.yaml"
+            })
+        })
 }

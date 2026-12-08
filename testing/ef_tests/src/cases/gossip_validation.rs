@@ -34,7 +34,8 @@ use types::{
     SignedAggregateAndProof, SignedAggregateAndProofElectra, SignedAggregateAndProofGloas,
     SignedBeaconBlock, SignedBlsToExecutionChange, SignedContributionAndProof,
     SignedExecutionPayloadBid, SignedExecutionPayloadEnvelope, SignedProposerPreferences,
-    SignedVoluntaryExit, SingleAttestation, Slot, SubnetId, SyncCommitteeMessage, SyncSubnetId,
+    SignedRandaoCommitmentRegistration, SignedVoluntaryExit, SingleAttestation, Slot, SubnetId,
+    SyncCommitteeMessage, SyncSubnetId,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -153,6 +154,7 @@ enum Topic {
     PartialDataColumnSidecar,
     PayloadAttestationMessage,
     ProposerPreferences,
+    RandaoCommitmentRegistration,
 }
 
 #[derive(Debug)]
@@ -284,6 +286,22 @@ impl<E: EthSpec> GossipTester<E> {
                     .chain
                     .canonical_head
                     .testing_set_cached_head_state_finalized_checkpoint(checkpoint);
+            }
+        }
+
+        // The EIP-8321 fixtures do not serialize the reference `Seen` set. Reconstruct the prior
+        // observation through the operation pool before delivering the message.
+        for message in &case.meta.messages {
+            if message.reason.as_deref()
+                == Some("already seen RANDAO commitment registration for this validator")
+            {
+                let registration: SignedRandaoCommitmentRegistration =
+                    ssz_decode_file(&case.path.join(format!("{}.ssz_snappy", message.message)))?;
+                tester
+                    .harness
+                    .chain
+                    .op_pool
+                    .insert_randao_commitment_registration(registration);
             }
         }
 
@@ -481,6 +499,12 @@ impl<E: EthSpec> GossipTester<E> {
             Topic::VoluntaryExit => {
                 self.process_voluntary_exit(path, message_meta, message_id.clone(), peer_id)?
             }
+            Topic::RandaoCommitmentRegistration => self.process_randao_commitment_registration(
+                path,
+                message_meta,
+                message_id.clone(),
+                peer_id,
+            )?,
             Topic::BeaconAttestation => {
                 self.process_beacon_attestation(path, message_meta, message_id.clone(), peer_id)?
             }
@@ -905,6 +929,27 @@ impl<E: EthSpec> GossipTester<E> {
         self.network_beacon_processor
             .process_gossip_execution_payload_bid(message_id, peer_id, Arc::new(bid));
         Ok(None)
+    }
+
+    fn process_randao_commitment_registration(
+        &self,
+        path: &Path,
+        message_meta: &MessageMeta,
+        message_id: MessageId,
+        peer_id: PeerId,
+    ) -> Result<(), Error> {
+        let registration: SignedRandaoCommitmentRegistration =
+            ssz_decode_file(&path.join(format!("{}.ssz_snappy", message_meta.message)))?;
+        self.set_message_time(message_meta)?;
+
+        self.network_beacon_processor
+            .process_gossip_randao_commitment_registration(
+                message_id,
+                peer_id,
+                Box::new(registration),
+                std::time::Duration::from_millis(self.current_time_ms),
+            );
+        Ok(())
     }
 
     fn process_voluntary_exit(

@@ -24,6 +24,7 @@ pub enum ForkName {
     Fulu,
     Gloas,
     Heze,
+    Eip8321,
 }
 
 impl ForkName {
@@ -38,6 +39,7 @@ impl ForkName {
             ForkName::Fulu,
             ForkName::Gloas,
             ForkName::Heze,
+            ForkName::Eip8321,
         ]
     }
 
@@ -74,6 +76,7 @@ impl ForkName {
                 spec.fulu_fork_epoch = None;
                 spec.gloas_fork_epoch = None;
                 spec.heze_fork_epoch = None;
+                spec.eip8321_fork_epoch = None;
                 spec
             }
             ForkName::Altair => {
@@ -85,6 +88,7 @@ impl ForkName {
                 spec.fulu_fork_epoch = None;
                 spec.gloas_fork_epoch = None;
                 spec.heze_fork_epoch = None;
+                spec.eip8321_fork_epoch = None;
                 spec
             }
             ForkName::Bellatrix => {
@@ -96,6 +100,7 @@ impl ForkName {
                 spec.fulu_fork_epoch = None;
                 spec.gloas_fork_epoch = None;
                 spec.heze_fork_epoch = None;
+                spec.eip8321_fork_epoch = None;
                 spec
             }
             ForkName::Capella => {
@@ -107,6 +112,7 @@ impl ForkName {
                 spec.fulu_fork_epoch = None;
                 spec.gloas_fork_epoch = None;
                 spec.heze_fork_epoch = None;
+                spec.eip8321_fork_epoch = None;
                 spec
             }
             ForkName::Deneb => {
@@ -118,6 +124,7 @@ impl ForkName {
                 spec.fulu_fork_epoch = None;
                 spec.gloas_fork_epoch = None;
                 spec.heze_fork_epoch = None;
+                spec.eip8321_fork_epoch = None;
                 spec
             }
             ForkName::Electra => {
@@ -129,6 +136,7 @@ impl ForkName {
                 spec.fulu_fork_epoch = None;
                 spec.gloas_fork_epoch = None;
                 spec.heze_fork_epoch = None;
+                spec.eip8321_fork_epoch = None;
                 spec
             }
             ForkName::Fulu => {
@@ -140,6 +148,7 @@ impl ForkName {
                 spec.fulu_fork_epoch = Some(Epoch::new(0));
                 spec.gloas_fork_epoch = None;
                 spec.heze_fork_epoch = None;
+                spec.eip8321_fork_epoch = None;
                 spec
             }
             ForkName::Gloas => {
@@ -151,6 +160,7 @@ impl ForkName {
                 spec.fulu_fork_epoch = Some(Epoch::new(0));
                 spec.gloas_fork_epoch = Some(Epoch::new(0));
                 spec.heze_fork_epoch = None;
+                spec.eip8321_fork_epoch = None;
                 spec
             }
             ForkName::Heze => {
@@ -162,6 +172,19 @@ impl ForkName {
                 spec.fulu_fork_epoch = Some(Epoch::new(0));
                 spec.gloas_fork_epoch = Some(Epoch::new(0));
                 spec.heze_fork_epoch = Some(Epoch::new(0));
+                spec.eip8321_fork_epoch = None;
+                spec
+            }
+            ForkName::Eip8321 => {
+                spec.altair_fork_epoch = Some(Epoch::new(0));
+                spec.bellatrix_fork_epoch = Some(Epoch::new(0));
+                spec.capella_fork_epoch = Some(Epoch::new(0));
+                spec.deneb_fork_epoch = Some(Epoch::new(0));
+                spec.electra_fork_epoch = Some(Epoch::new(0));
+                spec.fulu_fork_epoch = Some(Epoch::new(0));
+                spec.gloas_fork_epoch = Some(Epoch::new(0));
+                spec.heze_fork_epoch = None;
+                spec.eip8321_fork_epoch = Some(Epoch::new(0));
                 spec
             }
         }
@@ -181,6 +204,7 @@ impl ForkName {
             ForkName::Fulu => Some(ForkName::Electra),
             ForkName::Gloas => Some(ForkName::Fulu),
             ForkName::Heze => Some(ForkName::Gloas),
+            ForkName::Eip8321 => Some(ForkName::Gloas),
         }
     }
 
@@ -196,8 +220,9 @@ impl ForkName {
             ForkName::Deneb => Some(ForkName::Electra),
             ForkName::Electra => Some(ForkName::Fulu),
             ForkName::Fulu => Some(ForkName::Gloas),
-            ForkName::Gloas => Some(ForkName::Heze),
+            ForkName::Gloas => Some(ForkName::Eip8321),
             ForkName::Heze => None,
+            ForkName::Eip8321 => None,
         }
     }
 
@@ -230,7 +255,11 @@ impl ForkName {
     }
 
     pub fn heze_enabled(self) -> bool {
-        self >= ForkName::Heze
+        self == ForkName::Heze
+    }
+
+    pub fn eip8321_enabled(self) -> bool {
+        self >= ForkName::Eip8321
     }
 
     pub fn fork_ascii(self) {
@@ -288,6 +317,7 @@ impl FromStr for ForkName {
             "fulu" => ForkName::Fulu,
             "gloas" => ForkName::Gloas,
             "heze" => ForkName::Heze,
+            "eip8321" => ForkName::Eip8321,
             _ => return Err(format!("unknown fork name: {}", fork_name)),
         })
     }
@@ -305,6 +335,7 @@ impl Display for ForkName {
             ForkName::Fulu => "fulu".fmt(f),
             ForkName::Gloas => "gloas".fmt(f),
             ForkName::Heze => "heze".fmt(f),
+            ForkName::Eip8321 => "eip8321".fmt(f),
         }
     }
 }
@@ -338,11 +369,32 @@ mod test {
     fn previous_and_next_fork_consistent() {
         assert_eq!(ForkName::latest().next_fork(), None);
         assert_eq!(ForkName::Base.previous_fork(), None);
+        // Heze remains an independent Gloas successor, outside the EIP-8321 path.
+        assert_eq!(ForkName::Heze.previous_fork(), Some(ForkName::Gloas));
+        assert_eq!(ForkName::Heze.next_fork(), None);
 
-        for (prev_fork, fork) in ForkName::list_all().into_iter().tuple_windows() {
+        for (prev_fork, fork) in ForkName::list_all()
+            .into_iter()
+            .filter(|fork| *fork != ForkName::Heze)
+            .tuple_windows()
+        {
             assert_eq!(prev_fork.next_fork(), Some(fork));
             assert_eq!(fork.previous_fork(), Some(prev_fork));
         }
+    }
+
+    #[test]
+    fn eip8321_is_a_gloas_feature_fork() {
+        let spec = ForkName::Eip8321
+            .make_genesis_spec(<crate::MinimalEthSpec as crate::EthSpec>::default_spec());
+        assert_eq!(ForkName::Eip8321.previous_fork(), Some(ForkName::Gloas));
+        assert_eq!(spec.heze_fork_epoch, None);
+        assert!(!ForkName::Eip8321.heze_enabled());
+        assert!(ForkName::Eip8321.gloas_enabled());
+        assert_eq!(
+            spec.fork_at_epoch(crate::Epoch::new(0)).current_version,
+            spec.eip8321_fork_version
+        );
     }
 
     #[test]

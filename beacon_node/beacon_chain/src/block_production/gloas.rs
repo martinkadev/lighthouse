@@ -28,13 +28,13 @@ use tree_hash::TreeHash;
 use types::consts::gloas::BUILDER_INDEX_SELF_BUILD;
 use types::{
     Address, Attestation, AttestationGloas, AttesterSlashing, AttesterSlashingGloas, BeaconBlock,
-    BeaconBlockBodyGloas, BeaconBlockBodyHeze, BeaconBlockGloas, BeaconBlockHeze, BeaconState,
-    BeaconStateError, BlobsList, BuilderIndex, Deposit, Eth1Data, EthSpec, ExecutionBlockHash,
-    ExecutionPayloadBidGloas, ExecutionPayloadBidHeze, ExecutionPayloadEnvelope,
-    ExecutionRequestsGloas, FullPayload, Graffiti, Hash256, IndexedAttestation, KzgProofs,
-    PayloadAttestation, ProposerSlashing, RelativeEpoch, SignedBeaconBlock,
-    SignedBlsToExecutionChange, SignedExecutionPayloadBid, SignedExecutionPayloadBidGloas,
-    SignedExecutionPayloadBidHeze, SignedExecutionPayloadEnvelope,
+    BeaconBlockBodyEip8321, BeaconBlockBodyGloas, BeaconBlockBodyHeze, BeaconBlockEip8321,
+    BeaconBlockGloas, BeaconBlockHeze, BeaconState, BeaconStateError, BlobsList, BuilderIndex,
+    Deposit, Eth1Data, EthSpec, ExecutionBlockHash, ExecutionPayloadBidGloas,
+    ExecutionPayloadBidHeze, ExecutionPayloadEnvelope, ExecutionRequestsGloas, FullPayload,
+    Graffiti, Hash256, IndexedAttestation, KzgProofs, PayloadAttestation, ProposerSlashing,
+    RelativeEpoch, SignedBeaconBlock, SignedBlsToExecutionChange, SignedExecutionPayloadBid,
+    SignedExecutionPayloadBidGloas, SignedExecutionPayloadBidHeze, SignedExecutionPayloadEnvelope,
     SignedExecutionPayloadEnvelopeSummary, SignedProposerPreferences, SignedVoluntaryExit, Slot,
     SyncAggregate, Uint256, Withdrawal, Withdrawals,
 };
@@ -91,6 +91,9 @@ pub struct PartialBeaconBlock<E: EthSpec> {
     proposer_index: u64,
     parent_root: Hash256,
     randao_reveal: Signature,
+    /// EIP-8321: the hash-chain preimage for a proposer with a registered commitment,
+    /// `Hash256::ZERO` for validators using the legacy BLS reveal.
+    hash_chain_reveal: Hash256,
     eth1_data: Eth1Data,
     graffiti: Graffiti,
     proposer_slashings: Vec<ProposerSlashing>,
@@ -124,6 +127,7 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
         graffiti_settings: GraffitiSettings,
         verification: ProduceBlockVerification,
         builder_config: BuilderConfig,
+        hash_chain_reveal: Option<Hash256>,
     ) -> Result<BlockProductionResult<T::EthSpec>, BlockProductionError> {
         metrics::inc_counter(&metrics::BLOCK_PRODUCTION_REQUESTS);
         let _complete_timer = metrics::start_timer(&metrics::BLOCK_PRODUCTION_TIMES);
@@ -162,6 +166,7 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
             graffiti_settings,
             verification,
             builder_config,
+            hash_chain_reveal,
         )
         .await
     }
@@ -180,6 +185,7 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
         graffiti_settings: GraffitiSettings,
         verification: ProduceBlockVerification,
         builder_config: BuilderConfig,
+        hash_chain_reveal: Option<Hash256>,
     ) -> Result<BlockProductionResult<T::EthSpec>, BlockProductionError> {
         debug!(
             slot = %produce_at_slot,
@@ -227,6 +233,7 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
                         graffiti,
                         &parent_execution_requests_ref,
                         should_build_on_full,
+                        hash_chain_reveal,
                     )
                 },
                 "produce_partial_beacon_block_gloas",
@@ -409,6 +416,7 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
         graffiti: Graffiti,
         parent_execution_requests: &ExecutionRequestsGloas<T::EthSpec>,
         should_build_on_full: bool,
+        hash_chain_reveal: Option<Hash256>,
     ) -> Result<(PartialBeaconBlock<T::EthSpec>, BeaconState<T::EthSpec>), BlockProductionError>
     {
         // It is invalid to try to produce a block using a state from a future slot.
@@ -436,6 +444,36 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
         state.apply_pending_mutations()?;
 
         let proposer_index = state.get_beacon_proposer_index(state.slot(), &self.spec)? as u64;
+
+        // EIP-8321: a validator with a registered commitment reveals a hash-chain preimage
+        // instead of a BLS signature, and the legacy BLS reveal must be the G2 point at infinity.
+        // The preimage is supplied by the validator client, so refuse to build an invalid block
+        // rather than silently falling back to the legacy reveal. Validators without a commitment
+        // must keep the legacy BLS reveal and leave the hash-chain field empty.
+        //
+        // The validator client only estimates when its registration activates (it cannot know in
+        // which block the registration is included), so it may offer a preimage one epoch early.
+        // It sends a real BLS reveal alongside the preimage for that case, and the state decides
+        // which one goes into the block. Only a preimage without a usable BLS reveal is an error.
+        let commitment = state
+            .randao_commitments()
+            .ok()
+            .and_then(|commitments| commitments.get(proposer_index as usize).copied())
+            .unwrap_or(types::consts::eip8321::UNSET_RANDAO_COMMITMENT);
+        let (randao_reveal, hash_chain_reveal) =
+            if commitment != types::consts::eip8321::UNSET_RANDAO_COMMITMENT {
+                let reveal =
+                    hash_chain_reveal.ok_or(BlockProductionError::HashChainRandaoUnsupported)?;
+                (
+                    Signature::infinity().map_err(BlockProductionError::BlsError)?,
+                    reveal,
+                )
+            } else {
+                if hash_chain_reveal.is_some() && randao_reveal.is_infinity() {
+                    return Err(BlockProductionError::HashChainRandaoUnexpected);
+                }
+                (randao_reveal, Hash256::ZERO)
+            };
 
         let slashings_and_exits_span = debug_span!("get_slashings_and_exits").entered();
         let (mut proposer_slashings, mut attester_slashings, mut voluntary_exits) =
@@ -686,6 +724,7 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
                 proposer_index,
                 parent_root,
                 randao_reveal,
+                hash_chain_reveal,
                 eth1_data,
                 graffiti,
                 proposer_slashings,
@@ -740,6 +779,7 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
             proposer_index,
             parent_root,
             randao_reveal,
+            hash_chain_reveal,
             eth1_data,
             graffiti,
             proposer_slashings,
@@ -856,6 +896,60 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
                         signed_execution_payload_bid,
                         payload_attestations: ProgressiveVariableList::try_from_iter(
                             payload_attestations,
+                        )
+                        .map_err(BlockProductionError::SszTypesError)?,
+                        _phantom: PhantomData::<FullPayload<T::EthSpec>>,
+                    },
+                })
+            }
+            BeaconState::Eip8321(_) => {
+                let SignedExecutionPayloadBid::Gloas(signed_execution_payload_bid) =
+                    signed_execution_payload_bid
+                else {
+                    return Err(BlockProductionError::InvalidBlockVariant(
+                        "Cannot construct an EIP8321 block with a non-Gloas execution payload bid"
+                            .to_string(),
+                    ));
+                };
+
+                BeaconBlock::Eip8321(BeaconBlockEip8321 {
+                    slot,
+                    proposer_index,
+                    parent_root,
+                    state_root: Hash256::ZERO,
+                    body: BeaconBlockBodyEip8321 {
+                        randao_reveal,
+                        eth1_data,
+                        deposits: ProgressiveVariableList::try_from_iter(deposits)
+                            .map_err(BlockProductionError::SszTypesError)?,
+                        graffiti,
+                        // The operation list lengths are bounded by the op pool packing limits above.
+                        proposer_slashings: ProgressiveVariableList::try_from_iter(
+                            proposer_slashings,
+                        )
+                        .map_err(BlockProductionError::SszTypesError)?,
+                        attester_slashings: ProgressiveVariableList::try_from_iter(
+                            attester_slashings,
+                        )
+                        .map_err(BlockProductionError::SszTypesError)?,
+                        attestations: ProgressiveVariableList::try_from_iter(attestations)
+                            .map_err(BlockProductionError::SszTypesError)?,
+                        voluntary_exits: ProgressiveVariableList::try_from_iter(voluntary_exits)
+                            .map_err(BlockProductionError::SszTypesError)?,
+                        sync_aggregate,
+                        bls_to_execution_changes: ProgressiveVariableList::try_from_iter(
+                            bls_to_execution_changes,
+                        )
+                        .map_err(BlockProductionError::SszTypesError)?,
+                        parent_execution_requests,
+                        signed_execution_payload_bid,
+                        payload_attestations: ProgressiveVariableList::try_from_iter(
+                            payload_attestations,
+                        )
+                        .map_err(BlockProductionError::SszTypesError)?,
+                        hash_chain_reveal,
+                        randao_commitment_registrations: ProgressiveVariableList::try_from_iter(
+                            self.op_pool.get_randao_commitment_registrations(&state),
                         )
                         .map_err(BlockProductionError::SszTypesError)?,
                         _phantom: PhantomData::<FullPayload<T::EthSpec>>,
@@ -1065,7 +1159,7 @@ impl<T: BeaconChainTypes> BeaconChain<T> {
                     "Cannot produce an execution payload bid pre-Gloas".to_owned(),
                 ));
             }
-            BeaconState::Gloas(_) => {
+            BeaconState::Gloas(_) | BeaconState::Eip8321(_) => {
                 let bid = ExecutionPayloadBidGloas::<T::EthSpec> {
                     parent_block_hash: executed_ancestor_hash,
                     parent_block_root: parent_root,

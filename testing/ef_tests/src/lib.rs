@@ -4,9 +4,9 @@ pub use cases::{
     FeatureName, HistoricalRootsUpdate, HistoricalSummariesUpdate, InactivityUpdates,
     JustificationAndFinalization, ParentExecutionPayloadBlock, ParticipationFlagUpdates,
     ParticipationRecordUpdates, PendingBalanceDeposits, PendingConsolidations,
-    PendingDepositsChurn, ProposerLookahead, PtcWindow, RandaoMixesReset, RegistryUpdates,
-    RewardsAndPenalties, Slashings, SlashingsReset, SyncCommitteeUpdates, VoluntaryExitChurn,
-    WithdrawalsPayload,
+    PendingDepositsChurn, PendingRandaoCommitments, ProposerLookahead, PtcWindow, RandaoBlock,
+    RandaoCommitmentRegistrationOperation, RandaoMixesReset, RegistryUpdates, RewardsAndPenalties,
+    Slashings, SlashingsReset, SyncCommitteeUpdates, VoluntaryExitChurn, WithdrawalsPayload,
 };
 pub use decode::log_file_access;
 pub use error::Error;
@@ -22,6 +22,15 @@ mod error;
 mod handler;
 mod results;
 mod type_name;
+
+/// Root containing the preset directories of locally generated or downloaded vectors.
+pub fn fixture_root() -> std::path::PathBuf {
+    std::env::var_os("EIP8321_TEST_VECTORS")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("consensus-spec-tests/tests")
+        })
+}
 
 pub fn testing_spec<E: EthSpec>(fork_name: ForkName) -> ChainSpec {
     fork_name.make_genesis_spec(E::default_spec())
