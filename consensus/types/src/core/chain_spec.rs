@@ -415,10 +415,14 @@ impl ChainSpec {
     ///
     /// If no future forks are scheduled, this function returns `None`.
     pub fn next_fork_epoch<E: EthSpec>(&self, slot: Slot) -> Option<(ForkName, Epoch)> {
+        // EIP-8321 and Heze both follow Gloas, so the next fork is the earliest scheduled
+        // later fork rather than the fixed successor from `ForkName::next_fork`.
         let current_fork_name = self.fork_name_at_slot::<E>(slot);
-        let next_fork_name = current_fork_name.next_fork()?;
-        let fork_epoch = self.fork_epoch(next_fork_name)?;
-        Some((next_fork_name, fork_epoch))
+        ForkName::list_all()
+            .into_iter()
+            .filter(|fork| *fork > current_fork_name)
+            .filter_map(|fork| self.fork_epoch(fork).map(|epoch| (fork, epoch)))
+            .min_by_key(|(_, epoch)| *epoch)
     }
 
     /// Returns the name of the fork which is active at `slot`.

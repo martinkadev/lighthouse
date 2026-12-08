@@ -435,7 +435,12 @@ mod test {
 
     #[test]
     fn fork_ord_consistent() {
-        for (prev_fork, fork) in ForkName::list_all().into_iter().tuple_windows() {
+        // Heze and EIP-8321 both follow Gloas; `next_fork` chains Gloas to EIP-8321.
+        for (prev_fork, fork) in ForkName::list_all()
+            .into_iter()
+            .filter(|fork| *fork != ForkName::Heze)
+            .tuple_windows()
+        {
             assert_eq!(prev_fork.next_fork(), Some(fork));
             assert_eq!(fork.previous_fork(), Some(prev_fork));
             assert!(prev_fork < fork);
