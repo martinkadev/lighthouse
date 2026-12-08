@@ -1,0 +1,39 @@
+# Task 3 interop: Lighthouse + Prysm (the run recorded in VALIDATION.md).
+# Same network settings as lukassta/heze-devnets kurtosis/devnet-eip8321-gloas-minimal.yaml.
+# Keep Prysm second: its validator connects to cl-2-prysm-ethrex.
+# Run from the heze-devnets repo root.
+participants:
+  - el_type: ethrex
+    el_image: ethpandaops/ethrex:heze-devnet-2
+    cl_type: lighthouse
+    cl_image: ghcr.io/cactusdd/lighthouse:eip8321-gloas
+    vc_image: ghcr.io/cactusdd/lighthouse:eip8321-gloas
+    supernode: true
+
+  - el_type: ethrex
+    el_image: ethpandaops/ethrex:heze-devnet-2
+    cl_type: prysm
+    cl_image: ghcr.io/humantvis/prysm-beacon:sha-56861505f03218937aa7931f8f047dd7afdda139
+    vc_image: ghcr.io/humantvis/prysm-validator:sha-56861505f03218937aa7931f8f047dd7afdda139
+    vc_extra_params:
+      - --enable-beacon-rest-api
+      - --beacon-rpc-provider=cl-2-prysm-ethrex:4000
+    supernode: true
+
+network_params:
+  preset: minimal
+  genesis_delay: 50
+  gloas_fork_epoch: 0
+
+ethereum_genesis_generator_params:
+  image: ethereum-genesis-generator:eip8321
+  extra_env:
+    EIP8321_FORK_VERSION: "0xe8321038"
+    EIP8321_FORK_EPOCH: 1
+
+global_log_level: debug
+additional_services:
+  - dora
+
+dora_params:
+  image: ghcr.io/edva-code/dora:eip8321-gloas

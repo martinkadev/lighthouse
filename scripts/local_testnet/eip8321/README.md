@@ -1,5 +1,77 @@
 # EIP-8321 interoperability testing
 
+## Task 3: Gloas-based EIP-8321 with Keccak-256 (current)
+
+The `eip8321-unstable` branch builds EIP-8321 on Lighthouse `unstable` as a feature fork that
+follows Gloas directly (Heze is not involved), and uses Keccak-256 instead of BLAKE3:
+`keccak256("HASH_CHAIN_RANDAO" || reveal) == commitment`, and the RANDAO mix is updated with
+`keccak256(mix || reveal)`. Spec and test vectors:
+[`lukassta/consensus-specs` `v1.7.0-eip8321.2`](https://github.com/lukassta/consensus-specs/releases/tag/v1.7.0-eip8321.2).
+
+### Images
+
+| Image | Use it for |
+| --- | --- |
+| `ghcr.io/cactusdd/lighthouse:eip8321-gloas-amd64` | Intel/AMD machines |
+| `ghcr.io/cactusdd/lighthouse:eip8321-gloas-arm64` | ARM machines (Apple Silicon, ARM servers) |
+| `ghcr.io/cactusdd/lighthouse:eip8321-gloas` | either: Docker picks the architecture |
+| `ghcr.io/cactusdd/lighthouse:eip8321-gloas-14594b1` | pinned build that never changes |
+
+All are built with `spec-minimal`, so they run the minimal preset. Use the same image for the
+beacon node **and** the validator client: the EIP-8321 registrations and hash-chain reveals come
+from the validator client.
+
+```yaml
+- cl_type: lighthouse
+  cl_image: ghcr.io/cactusdd/lighthouse:eip8321-gloas
+  vc_image: ghcr.io/cactusdd/lighthouse:eip8321-gloas
+  supernode: true
+```
+
+### Devnets
+
+The configs in [`gloas/`](gloas) use the same network as
+[`lukassta/heze-devnets`](https://github.com/lukassta/heze-devnets)
+`kurtosis/devnet-eip8321-gloas-minimal.yaml`: minimal preset, Gloas at genesis, EIP-8321 at
+epoch 1 with fork version `0xe8321038`, ethrex `heze-devnet-2`, and that repo's
+`ethereum-genesis-generator:eip8321` image. Run them from a `heze-devnets` checkout after
+building the generator (`docker build -t ethereum-genesis-generator:eip8321 ./kurtosis/eip8321-genesis`):
+
+| File | Network |
+| --- | --- |
+| `gloas/lh-gloas-lighthouse.yaml` | 2 × Lighthouse. Baseline. |
+| `gloas/lh-gloas-prysm.yaml` | Lighthouse + Prysm. |
+| `gloas/lh-gloas-all.yaml` | Lighthouse + Prysm + Lodestar, with Dora. |
+
+```sh
+kurtosis run github.com/ethpandaops/ethereum-package@a4f2204f1347bc7439e8dc63ee70b9003e10e700 \
+  --enclave lh-prysm --args-file lh-gloas-prysm.yaml
+# about 10 minutes later
+python3 check_interop.py --enclave lh-prysm --params lh-gloas-prysm.yaml \
+  --fork-version 0xe8321038 --require-clients 1
+```
+
+`check_interop.py` needs `pip install pycryptodome pyyaml` and Kurtosis 1.23 or newer. On
+Fedora, run `sudo setenforce 0` while the enclave is up. Results are in
+[VALIDATION.md](VALIDATION.md).
+
+### Tests
+
+```sh
+cd testing/ef_tests && make && ./download_eip8321_vectors.sh minimal && ./download_eip8321_vectors.sh mainnet
+cargo nextest run --release -p ef_tests --features "ef_tests,spec-minimal"
+cargo nextest run --release -p ef_tests --features ef_tests
+make test-beacon-chain-eip8321 test-http-api-eip8321 test-op-pool-eip8321 test-network-eip8321
+cargo run --release --bin simulator eip8321-sim
+```
+
+`make` downloads the official `v1.7.0-beta.5` vectors for every other fork; the script adds only
+the `eip8321` directory from the EIP-8321 release.
+
+## Task 2: Heze-based EIP-8321 with BLAKE3
+
+Everything below describes the earlier version on the `eip8321` branch.
+
 Kurtosis devnets that take Lighthouse through the EIP-8321 (hash-chain RANDAO) feature fork,
 alone and together with the Prysm implementation from
 [Humantvis/prysm@eip-8321-heze](https://github.com/Humantvis/prysm/tree/eip-8321-heze).

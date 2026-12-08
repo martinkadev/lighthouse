@@ -1,0 +1,25 @@
+# Task 3 baseline: Lighthouse only, Gloas at genesis, EIP-8321 (Keccak-256) at epoch 1, no Heze.
+# Same network settings as lukassta/heze-devnets kurtosis/devnet-eip8321-gloas-minimal.yaml.
+# Run from the heze-devnets repo root.
+participants:
+  - el_type: ethrex
+    el_image: ethpandaops/ethrex:heze-devnet-2
+    cl_type: lighthouse
+    cl_image: ghcr.io/cactusdd/lighthouse:eip8321-gloas
+    vc_image: ghcr.io/cactusdd/lighthouse:eip8321-gloas
+    supernode: true
+    count: 2
+
+network_params:
+  preset: minimal
+  genesis_delay: 50
+  gloas_fork_epoch: 0
+
+ethereum_genesis_generator_params:
+  image: ethereum-genesis-generator:eip8321
+  extra_env:
+    EIP8321_FORK_VERSION: "0xe8321038"
+    EIP8321_FORK_EPOCH: 1
+
+global_log_level: debug
+additional_services: []
