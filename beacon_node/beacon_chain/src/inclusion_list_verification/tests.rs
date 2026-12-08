@@ -36,6 +36,7 @@ impl TestContext {
     fn new_with_heze_fork_epoch(heze_fork_epoch: Epoch) -> Self {
         let mut spec = test_spec::<E>();
         spec.heze_fork_epoch = Some(heze_fork_epoch);
+        spec.eip8321_fork_epoch = None;
         let spec = Arc::new(spec);
         let slot_clock = TestingSlotClock::new(
             Slot::new(0),

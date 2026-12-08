@@ -541,6 +541,7 @@ mod tests {
     fn floor_starts_at_the_first_heze_slot() {
         let mut spec = E::default_spec();
         spec.heze_fork_epoch = Some(Epoch::new(4));
+        spec.eip8321_fork_epoch = None;
         let mut store = InclusionListStore::<E>::new(&spec);
         let first_heze_slot = Epoch::new(4).start_slot(E::slots_per_epoch());
         let dr = root(1);
@@ -566,6 +567,7 @@ mod tests {
     fn unscheduled_heze_leaves_the_floor_at_zero() {
         let mut spec = E::default_spec();
         spec.heze_fork_epoch = Some(spec.far_future_epoch);
+        spec.eip8321_fork_epoch = None;
         let mut store = InclusionListStore::<E>::new(&spec);
 
         assert_eq!(

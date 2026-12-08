@@ -2160,6 +2160,7 @@ async fn heze_block_production_across_boundary() {
     let mut spec = ForkName::Fulu.make_genesis_spec(E::default_spec());
     spec.gloas_fork_epoch = Some(gloas_fork_epoch);
     spec.heze_fork_epoch = Some(heze_fork_epoch);
+    spec.eip8321_fork_epoch = None;
 
     let db_path = tempdir().unwrap();
     let store = get_store_generic(&db_path, Default::default(), spec.clone());

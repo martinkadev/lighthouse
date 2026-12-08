@@ -431,6 +431,7 @@ async fn heze_self_build_bid_claims_held_inclusion_lists() {
         return;
     }
     spec.heze_fork_epoch = Some(Epoch::new(0));
+    spec.eip8321_fork_epoch = None;
 
     let harness = BeaconChainHarness::builder(E::default())
         .spec(Arc::new(spec))

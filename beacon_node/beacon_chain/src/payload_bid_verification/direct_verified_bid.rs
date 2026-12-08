@@ -393,6 +393,7 @@ mod tests {
         let (state, mut spec) = state_and_spec();
         let heze_fork_epoch = Epoch::new(1);
         spec.heze_fork_epoch = Some(heze_fork_epoch);
+        spec.eip8321_fork_epoch = None;
         let heze_slot = heze_fork_epoch.start_slot(E::slots_per_epoch());
         let bid = signed_bid(
             heze_slot,
@@ -418,6 +419,7 @@ mod tests {
     fn rejects_heze_bid_at_gloas_slot() {
         let (state, mut spec) = state_and_spec();
         spec.heze_fork_epoch = Some(Epoch::new(1));
+        spec.eip8321_fork_epoch = None;
         let bid = SignedExecutionPayloadBid::Heze(SignedExecutionPayloadBidHeze {
             message: ExecutionPayloadBidHeze {
                 slot: Slot::new(1),

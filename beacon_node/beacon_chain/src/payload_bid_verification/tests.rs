@@ -616,6 +616,7 @@ fn inconsistent_fork_at_heze_boundary() {
     let mut ctx = TestContext::new();
     let heze_fork_epoch = Epoch::new(1);
     ctx.spec.heze_fork_epoch = Some(heze_fork_epoch);
+    ctx.spec.eip8321_fork_epoch = None;
     let gossip = ctx.gossip_ctx();
 
     let bid = ctx.make_signed_bid(

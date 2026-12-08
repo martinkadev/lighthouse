@@ -966,6 +966,7 @@ async fn prepare_payload_around_heze_boundary(prepare_slot: Slot, heze_fork_epoc
     }
     spec.gloas_fork_epoch = Some(Epoch::new(0));
     spec.heze_fork_epoch = Some(heze_fork_epoch);
+    spec.eip8321_fork_epoch = None;
     let spec = Arc::new(spec);
 
     let prepare_slot_is_heze = spec.fork_name_at_slot::<E>(prepare_slot).heze_enabled();
@@ -1128,6 +1129,7 @@ async fn prepare_payload_inclusion_lists_around_heze_boundary(
         return;
     }
     spec.heze_fork_epoch = Some(heze_fork_epoch);
+    spec.eip8321_fork_epoch = None;
     let spec = Arc::new(spec);
     assert!(spec.fork_name_at_slot::<E>(prepare_slot).heze_enabled());
 
@@ -1231,6 +1233,7 @@ async fn prepare_payload_inclusion_lists_used_in_block_production() {
     }
     let heze_fork_epoch = Epoch::new(1);
     spec.heze_fork_epoch = Some(heze_fork_epoch);
+    spec.eip8321_fork_epoch = None;
     let spec = Arc::new(spec);
 
     // Prepare for the slot after the first Heze slot, so the inclusion list slot is a Heze slot
@@ -1312,6 +1315,7 @@ async fn prepare_payload_inclusion_lists_late_list_reaches_block_production() {
     }
     let heze_fork_epoch = Epoch::new(1);
     spec.heze_fork_epoch = Some(heze_fork_epoch);
+    spec.eip8321_fork_epoch = None;
     let spec = Arc::new(spec);
 
     // Prepare for the slot after the first Heze slot, so the inclusion list slot is a Heze slot
@@ -1424,6 +1428,7 @@ async fn prepare_payload_inclusion_lists_late_list_reaches_proposer_preparation(
     }
     let heze_fork_epoch = Epoch::new(1);
     spec.heze_fork_epoch = Some(heze_fork_epoch);
+    spec.eip8321_fork_epoch = None;
     let spec = Arc::new(spec);
 
     // Prepare for the slot after the first Heze slot, so the inclusion list slot is a Heze slot
@@ -1527,6 +1532,7 @@ async fn prepare_payload_inclusion_lists_late_list_reaches_empty_build_parent() 
     }
     let heze_fork_epoch = Epoch::new(1);
     spec.heze_fork_epoch = Some(heze_fork_epoch);
+    spec.eip8321_fork_epoch = None;
     let spec = Arc::new(spec);
 
     // Prepare for the slot after the first Heze slot, so the inclusion list slot is a Heze slot

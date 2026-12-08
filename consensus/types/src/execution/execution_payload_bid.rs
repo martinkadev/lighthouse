@@ -185,9 +185,9 @@ impl<'a, E: EthSpec> ExecutionPayloadBidRef<'a, E> {
         let fork_at_slot = spec.fork_name_at_slot::<E>(self.slot());
         let object_fork = self.fork_name_unchecked();
 
-        // EIP-8321 retains the Heze bid wire schema, as selected by its SSZ decoder.
+        // EIP-8321 is built on Gloas and keeps the Gloas bid, as selected by its SSZ decoder.
         if fork_at_slot == object_fork
-            || (fork_at_slot.eip8321_enabled() && object_fork == ForkName::Heze)
+            || (fork_at_slot == ForkName::Eip8321 && object_fork == ForkName::Gloas)
         {
             Ok(fork_at_slot)
         } else {
